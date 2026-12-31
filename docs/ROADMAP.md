@@ -31,7 +31,7 @@ Each sprint ends with passing tests, updated docs, and approval before the next 
 
 ## Open after Sprint 03
 
-- Accuracy on small local business websites has not been reviewed by a person (step 3 in RESEARCH_TESTING.md).
+- Research completed on 7 real business websites in 4 countries. Accuracy on small local businesses has not been reviewed by a person (step 3 in RESEARCH_TESTING.md).
 - Judgements about content quality, design and positioning, and the outreach angle, need the AI steps of Sprint 04.
 - Checks that depend on wording work in English, German, French, Spanish, Italian and Dutch. Elsewhere they say "not tested".
 - Speed is measured from our server under simulated phone conditions, not from the visitors' country.
