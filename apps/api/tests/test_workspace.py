@@ -12,6 +12,8 @@ def test_update_organization_and_overview(sign_up: SignUp, join: Join) -> None:
         "email_verified": True,
         "sender_details_complete": False,
         "team_invited": False,
+        "service_added": False,
+        "lead_added": False,
     }
     details = {
         "country_code": "AU",
@@ -24,7 +26,8 @@ def test_update_organization_and_overview(sign_up: SignUp, join: Join) -> None:
     join(ana, "cal", "member")
     after = ana.get("/v1/overview").json()
     assert after["member_count"] == 2
-    assert all(after["setup"].values())
+    setup = after["setup"]
+    assert setup["email_verified"] and setup["sender_details_complete"] and setup["team_invited"]
     assert after["recent_activity"][0]["action"] == "invitation.accepted"
 
     cleared = ana.patch("/v1/organizations/current", json={"postal_address": None}).json()

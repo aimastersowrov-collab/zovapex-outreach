@@ -45,11 +45,11 @@ async function verify(page: Page, email: string) {
 
 test("set up a workspace and bring in a teammate", async ({ page, browser }) => {
   const ana = await register(page, "Ana", "Ana Studio");
-  await expect(page.getByText("3 of 3 steps left")).toBeVisible();
+  await expect(page.getByText("5 of 5 steps left")).toBeVisible();
   await page.getByRole("link", { name: "Team" }).click();
   await expect(page.getByRole("button", { name: "Invite" })).toBeDisabled();
   await verify(page, ana);
-  await expect(page.getByText("2 of 3 steps left")).toBeVisible();
+  await expect(page.getByText("4 of 5 steps left")).toBeVisible();
 
   await page.getByRole("link", { name: "Add details" }).click();
   await page.getByLabel("Country").selectOption("AU");
@@ -83,7 +83,7 @@ test("set up a workspace and bring in a teammate", async ({ page, browser }) => 
   await expect(guest.getByLabel("Workspace name")).toBeDisabled();
 
   await page.goto("/dashboard");
-  await expect(page.getByText("Everything is ready.")).toBeVisible();
+  await expect(page.getByText("2 of 5 steps left")).toBeVisible();
   await expect(page.getByText(`${cal} joined as viewer`)).toBeVisible();
 
   await page.getByRole("link", { name: "Team" }).click();
@@ -143,6 +143,83 @@ test("reset a forgotten password", async ({ page }) => {
   await page.getByLabel("Password").fill("a different passphrase");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Eve Ltd", exact: true })).toBeVisible();
+});
+
+test("describe a service, import a list and find businesses", async ({ page }) => {
+  await register(page, "Gus", "Gus Agency");
+  await page.getByRole("link", { name: "Add a service" }).click();
+  await page.getByRole("button", { name: "Add service" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Web design");
+  await dialog.getByLabel("What you do").fill("Fast websites for clinics");
+  await dialog.getByLabel("Problems it fixes").fill("Site is slow on phones\nNo online booking");
+  await dialog.getByRole("button", { name: "Add service" }).click();
+  await expect(page.getByText("Fixes: Site is slow on phones; No online booking")).toBeVisible();
+
+  await page.getByRole("link", { name: "Leads", exact: true }).click();
+  await page.getByRole("link", { name: "Import CSV" }).first().click();
+  // "Café" in the encoding Windows spreadsheets use.
+  const csv = Buffer.from(
+    "Company;Web;Town;Email\r\nCaf\xe9 Luna;luna.example;Austin;a@luna.example\r\n;x.example;;\r\nBright;p1.example;Austin;\r\n",
+    "latin1",
+  );
+  await page.getByLabel("CSV file").setInputFiles({ name: "list.csv", mimeType: "text/csv", buffer: csv });
+  await expect(page.getByRole("cell", { name: "Café Luna" })).toBeVisible();
+  await expect(page.getByText("Not imported: Email.")).toBeVisible();
+  await page.getByRole("button", { name: "Import 3 rows" }).click();
+  const imported = page.getByRole("listitem").filter({ hasText: "Import list.csv" });
+  await expect(imported.getByText("Finished")).toBeVisible();
+  await expect(imported.getByText("2 added, 1 without a name")).toBeVisible();
+  await imported.getByText("1 row needs a look").click();
+  await expect(imported.getByText("Row 3:")).toBeVisible();
+
+  await page.getByRole("link", { name: "Find businesses" }).click();
+  await page.getByLabel("Type of business").fill("dentist");
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(page.getByText("Enter a city or a state.")).toBeVisible();
+  await page.getByLabel("City").fill("Austin");
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(page.getByRole("heading", { name: "2 businesses found" })).toBeVisible();
+  await expect(page.getByText("In your leads")).toHaveCount(1);
+  await page.getByRole("button", { name: "Add to leads" }).click();
+  await expect(page.getByText("1 added, 1 already in your leads")).toBeVisible();
+
+  await page.getByRole("link", { name: "All leads" }).click();
+  await page.getByLabel("Search leads").fill("dental");
+  await expect(page.getByRole("link", { name: "Café Luna" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Old Dental" }).click();
+  await expect(page.getByText("Listing last confirmed over three years ago")).toBeVisible();
+  await page.getByLabel("Category").fill("Family dentist");
+  await page.getByText("Qualified", { exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Qualified" })).toBeChecked();
+  // Deciding must not throw away details still being edited.
+  await expect(page.getByLabel("Category")).toHaveValue("Family dentist");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Changes saved.")).toBeVisible();
+  await page.getByLabel("Notes").fill("Ask about booking");
+  await page.getByRole("button", { name: "Save notes" }).click();
+  await page.reload();
+  await expect(page.getByLabel("Notes")).toHaveValue("Ask about booking");
+  await expect(page.getByRole("radio", { name: "Qualified" })).toBeChecked();
+
+  await page.getByRole("link", { name: "All leads" }).click();
+  await page.getByLabel("Select Café Luna").check();
+  await page.getByRole("button", { name: "Mark as not a fit" }).click();
+  await expect(page.getByText("1 selected")).toHaveCount(0);
+  await page.getByLabel("Status").selectOption("not_a_fit");
+  await expect(page.getByRole("link", { name: "Old Dental" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Café Luna" }).click();
+  await page.getByRole("button", { name: "Delete lead" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page).toHaveURL(/\/leads$/);
+  await expect(page.getByRole("link", { name: "Old Dental" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Café Luna" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Add lead" }).click();
+  await dialog.getByLabel("Business name").fill("Someone else");
+  await dialog.getByLabel("Website").fill("www.p2.example");
+  await dialog.getByRole("button", { name: "Add lead" }).click();
+  await expect(dialog.getByText("Old Dental is already in your leads.")).toBeVisible();
 });
 
 test("private pages ask for sign-in and return to the same page", async ({ page }) => {

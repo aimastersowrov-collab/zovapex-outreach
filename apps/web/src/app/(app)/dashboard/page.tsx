@@ -7,6 +7,7 @@ import Link from "next/link";
 import { ActivityList } from "@/components/activity-list";
 import { LoadError, PageHeader, Panel, Skeleton } from "@/components/ui/feedback";
 import { api, type Overview } from "@/lib/api";
+import { LEAD_STATUSES, formatNumber } from "@/lib/format";
 import { useCan, useMe } from "@/lib/hooks";
 
 export default function DashboardPage() {
@@ -34,6 +35,8 @@ export default function DashboardPage() {
 function Content({ data }: { data: Overview }) {
   const canUpdate = useCan("organization:update");
   const canManage = useCan("members:manage");
+  const canServe = useCan("services:manage");
+  const canLead = useCan("leads:write");
   const steps = [
     {
       done: data.setup.email_verified,
@@ -54,6 +57,20 @@ function Content({ data }: { data: Overview }) {
       href: canManage ? "/team" : undefined,
       action: "Invite",
     },
+    {
+      done: data.setup.service_added,
+      title: "Describe a service you sell",
+      detail: "Zovapex only ever suggests services you have listed.",
+      href: canServe ? "/services" : undefined,
+      action: "Add a service",
+    },
+    {
+      done: data.setup.lead_added,
+      title: "Add your first leads",
+      detail: "Import a CSV file, search the business directory, or add one by hand.",
+      href: canLead ? "/leads" : undefined,
+      action: "Add leads",
+    },
   ];
   const remaining = steps.filter((step) => !step.done).length;
   return (
@@ -62,7 +79,7 @@ function Content({ data }: { data: Overview }) {
         title="Set up your workspace"
         description={
           remaining === 0
-            ? "Everything is ready. Lead discovery is the next part of Zovapex to arrive."
+            ? "Everything is ready. Website research is the next part of Zovapex to arrive."
             : `${remaining} of ${steps.length} steps left`
         }
       >
@@ -90,6 +107,20 @@ function Content({ data }: { data: Overview }) {
           ))}
         </ol>
       </Panel>
+      <Panel
+        title="Leads"
+        action={
+          <Link href="/leads" className="text-sm font-semibold text-accent underline-offset-4 hover:underline">
+            Open leads
+          </Link>
+        }
+      >
+        <dl className="grid grid-cols-3 divide-x divide-line">
+          {LEAD_STATUSES.map((status) => (
+            <Figure key={status.value} label={status.label} value={data.leads[status.value]} />
+          ))}
+        </dl>
+      </Panel>
       <Panel title="Team">
         <dl className="grid grid-cols-2 divide-x divide-line">
           <Figure label="Members" value={data.member_count} />
@@ -116,7 +147,7 @@ function Figure({ label, value }: { label: string; value: number }) {
   return (
     <div className="px-5 py-4">
       <dt className="text-sm text-muted">{label}</dt>
-      <dd className="mt-0.5 text-2xl font-semibold text-ink tabular-nums">{value}</dd>
+      <dd className="mt-0.5 text-2xl font-semibold text-ink tabular-nums">{formatNumber(value)}</dd>
     </div>
   );
 }

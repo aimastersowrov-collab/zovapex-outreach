@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { AuditEntry } from "./api";
-import { describeActivity, describeDevice, grantableRoles, safeNextPath } from "./format";
+import type { AuditEntry, Job } from "./api";
+import { describeActivity, describeDevice, describeJob, formatDay, grantableRoles, safeNextPath } from "./format";
 
 describe("safeNextPath", () => {
   it.each(["/team", "/invite#token=abc", "/activity?x=1"])("keeps %s", (path) => {
@@ -40,8 +40,21 @@ describe("describeActivity", () => {
     );
   });
   it("falls back to the raw action", () => {
-    expect(describeActivity(entry("lead.imported"))).toBe("lead.imported");
+    expect(describeActivity(entry("future.action"))).toBe("future.action");
   });
+});
+
+it("says what a job did and leaves out what did not happen", () => {
+  const job = (result: Job["result"]) => describeJob({ result } as Job);
+  expect(job({})).toBe("0 added");
+  expect(job({ created: 1200, duplicate: 3, removed_before: 0, skipped: 1 })).toBe(
+    "1,200 added, 3 already in your leads, 1 without a name",
+  );
+});
+
+it("keeps calendar dates on their own day in every time zone", () => {
+  expect(formatDay("2026-12-01")).toContain("1");
+  expect(formatDay("2026-12-01")).not.toContain("30");
 });
 
 it("tells Edge from Chrome", () => {

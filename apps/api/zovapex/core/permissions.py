@@ -17,16 +17,27 @@ class Permission(StrEnum):
     MEMBERS_READ = "members:read"
     MEMBERS_MANAGE = "members:manage"
     AUDIT_READ = "audit:read"
+    SERVICES_READ = "services:read"
+    SERVICES_MANAGE = "services:manage"
+    LEADS_READ = "leads:read"
+    LEADS_WRITE = "leads:write"
 
 
-_READ = frozenset({Permission.ORGANIZATION_READ, Permission.MEMBERS_READ})
+_READ = frozenset(
+    {
+        Permission.ORGANIZATION_READ,
+        Permission.MEMBERS_READ,
+        Permission.SERVICES_READ,
+        Permission.LEADS_READ,
+    }
+)
 _ALL = frozenset(Permission)
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     Role.OWNER: _ALL,
     Role.ADMIN: _ALL,
-    Role.MANAGER: _READ,
-    Role.MEMBER: _READ,
+    Role.MANAGER: _READ | {Permission.LEADS_WRITE, Permission.SERVICES_MANAGE},
+    Role.MEMBER: _READ | {Permission.LEADS_WRITE},
     Role.VIEWER: _READ,
 }
 

@@ -14,7 +14,10 @@
 | Privilege escalation | One permission matrix; nobody can grant or alter a role above their own; last owner protected under a row lock | Implemented |
 | Audit tampering | Runtime role cannot update or delete audit rows | Implemented |
 | Unsafe production config | Startup fails on default secrets, insecure cookies, or an over-privileged database role | Implemented |
-| Credential leakage | AES-GCM at rest, masked in API, redacted in logs | Log redaction implemented; storage Sprint 02 |
+| Credential leakage | AES-256-GCM at rest, bound to its organization and provider, rotatable keys (`ZOVAPEX_CREDENTIAL_KEYS`); redacted in logs | Implemented in `core/vault.py`; no screen or API uses it until the first integration |
+| Oversized requests | Body limit enforced while reading; row, size and job limits on imports | Implemented |
+| Hostile import files | Parsed as text only; website links limited to http and https; shown escaped | Implemented |
+| Provenance tampering | Runtime role cannot update or delete `lead_sources` | Implemented |
 | SSRF | See below | Sprint 03 |
 | Prompt injection | Tool-less steps, evidence gate, human approval | Sprints 03–06 |
 | Webhook spoofing and replay | Signature check on raw body, timestamp window, unique event id | Sprint 07 |
@@ -33,6 +36,8 @@ Only from environment variables or a secret manager. `.env` is ignored by git. N
 
 ## Known gaps
 
+- The job sweeper reads unfinished jobs of every organization through a read-only policy enabled by a transaction setting. It selects identifiers only.
+- A failed job keeps its uploaded file until someone retries or cancels it.
 - No two-factor authentication or SSO yet. TOTP should land before paid launch.
 - Rate limiting fails open if Redis is down, so that a cache outage does not lock everyone out; it is logged as an error.
 - Client IP is trusted from `X-Forwarded-For` only when `TRUSTED_PROXY_HOPS` is set correctly for the deployment.

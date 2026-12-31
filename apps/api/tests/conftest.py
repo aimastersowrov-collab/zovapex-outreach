@@ -3,10 +3,13 @@
 Defaults match docker-compose and CI. Set TEST_ADMIN_DATABASE_URL to use another server.
 """
 
+import base64
 import os
 import re
+from collections import deque
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from uuid import UUID
 
 import psycopg
 import pytest
@@ -26,6 +29,10 @@ os.environ.update(
     ZOVAPEX_COOKIE_SECURE="false",
     ZOVAPEX_MAIL_BACKEND="console",
     ZOVAPEX_LOG_LEVEL="WARNING",
+    # Throwaway keys for tests only.
+    ZOVAPEX_CREDENTIAL_KEYS=",".join(
+        f"{name}:{base64.b64encode(name.encode() * 16).decode()}" for name in ("k2", "k1")
+    ),
 )
 
 from alembic import command  # noqa: E402
@@ -34,7 +41,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from zovapex.core.ratelimit import get_redis  # noqa: E402
 from zovapex.main import app  # noqa: E402
-from zovapex.worker import tasks  # noqa: E402
+from zovapex.worker import jobs, tasks  # noqa: E402
 
 PASSWORD = "correct horse battery"
 
@@ -52,7 +59,7 @@ def database() -> Iterator[None]:
 @pytest.fixture(autouse=True)
 def clean(database: None) -> Iterator[None]:
     with psycopg.connect(ADMIN_URL.rsplit("/", 1)[0] + f"/{DB_NAME}", autocommit=True) as admin:
-        admin.execute("TRUNCATE users, organizations CASCADE")
+        admin.execute("TRUNCATE users, organizations, places, place_datasets CASCADE")
     get_redis().flushdb()
     yield
 
@@ -79,6 +86,25 @@ def outbox(monkeypatch: pytest.MonkeyPatch) -> list[Mail]:
 
     monkeypatch.setattr(tasks.send_account_mail, "delay", deliver)
     return sent
+
+
+class Queue(deque[tuple[str, str]]):
+    """Jobs waiting for a worker. Tests decide when, and how often, they are delivered."""
+
+    def work(self) -> None:
+        while self:
+            jobs.run_job(*self.popleft())
+
+
+@pytest.fixture(autouse=True)
+def queue(monkeypatch: pytest.MonkeyPatch) -> Queue:
+    waiting = Queue()
+
+    def deliver(args: tuple[str, str], countdown: int = 0) -> None:
+        waiting.append(args)
+
+    monkeypatch.setattr(jobs.run_job, "apply_async", deliver)
+    return waiting
 
 
 NewClient = Callable[[], TestClient]
@@ -155,3 +181,7 @@ def error_code(response: object) -> str:
 
 def membership_id(client: TestClient, email: str) -> str:
     return next(m["id"] for m in client.get("/v1/members").json() if m["email"] == email)
+
+
+def organization_id(client: TestClient) -> UUID:
+    return UUID(client.get("/v1/me").json()["active_organization_id"])

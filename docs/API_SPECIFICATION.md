@@ -45,9 +45,27 @@ The running API publishes its exact schema at `/openapi.json` and `/docs` (disab
 | POST | `/v1/invitations/accept` | Signed in |
 | GET | `/v1/audit-logs` | Owner, Admin |
 | GET | `/v1/overview` | Any member |
+| GET | `/v1/services` | Any member |
+| POST | `/v1/services` | Owner, Admin, Manager |
+| PUT | `/v1/services/{service_id}` | Owner, Admin, Manager |
+| POST | `/v1/services/{service_id}/archive` | Owner, Admin, Manager |
+| GET | `/v1/leads` | Any member |
+| POST | `/v1/leads` | All except Viewer |
+| POST | `/v1/leads/status` | All except Viewer |
+| GET | `/v1/leads/{lead_id}` | Any member |
+| PATCH | `/v1/leads/{lead_id}` | All except Viewer |
+| DELETE | `/v1/leads/{lead_id}` | All except Viewer |
+| POST | `/v1/leads/imports/preview` | All except Viewer |
+| POST | `/v1/leads/imports` | All except Viewer |
+| GET | `/v1/discovery/providers` | Any member |
+| POST | `/v1/discovery/preview` | All except Viewer |
+| POST | `/v1/discovery/jobs` | All except Viewer |
+| GET | `/v1/jobs` | Any member |
+| GET | `/v1/jobs/{job_id}` | Any member |
+| POST | `/v1/jobs/{job_id}/{command}` | All except Viewer; `pause`, `resume` or `cancel` |
 | GET | `/health/live` | Public |
 | GET | `/health/ready` | Public |
 
 ## Planned resource groups
 
-`services`, `leads`, `imports`, `discovery-runs`, `research-reports`, `verifications`, `consent-records`, `suppressions`, `drafts`, `approvals`, `sending-accounts`, `campaigns`, `threads`, `analytics`, `integrations`, `billing`, `jobs`, and `/webhooks/{provider}` (signature-verified, no session). Long work returns `202` with a job id. Requests that start paid or irreversible work require an `Idempotency-Key`.
+`research-reports`, `verifications`, `consent-records`, `suppressions`, `drafts`, `approvals`, `sending-accounts`, `campaigns`, `threads`, `analytics`, `integrations`, `billing`, and `/webhooks/{provider}` (signature-verified, no session). Long work returns a job, which is then read from `/v1/jobs`. Requests that start paid or irreversible work require an `Idempotency-Key`.

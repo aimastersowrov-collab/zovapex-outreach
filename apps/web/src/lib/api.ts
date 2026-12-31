@@ -4,7 +4,11 @@ export type Permission =
   | "organization:update"
   | "members:read"
   | "members:manage"
-  | "audit:read";
+  | "audit:read"
+  | "services:read"
+  | "services:manage"
+  | "leads:read"
+  | "leads:write";
 
 export interface Me {
   user: { id: string; email: string; full_name: string; email_verified: boolean };
@@ -62,7 +66,14 @@ export interface AuditEntry {
 export interface Overview {
   member_count: number;
   pending_invitation_count: number;
-  setup: { email_verified: boolean; sender_details_complete: boolean; team_invited: boolean };
+  leads: Record<LeadStatus, number>;
+  setup: {
+    email_verified: boolean;
+    sender_details_complete: boolean;
+    team_invited: boolean;
+    service_added: boolean;
+    lead_added: boolean;
+  };
   recent_activity: AuditEntry[] | null;
 }
 
@@ -73,6 +84,105 @@ export interface UserSession {
   user_agent: string | null;
   created_at: string;
   last_seen_at: string;
+}
+
+export interface Service {
+  id: string;
+  name: string;
+  description: string;
+  problems: string[];
+  ideal_customer: string | null;
+  page_url: string | null;
+  archived_at: string | null;
+}
+
+export type LeadStatus = "new" | "qualified" | "not_a_fit";
+
+export interface Lead {
+  id: string;
+  name: string;
+  website_url: string | null;
+  domain: string | null;
+  phone: string | null;
+  address: string | null;
+  locality: string | null;
+  region: string | null;
+  postcode: string | null;
+  country_code: string | null;
+  category: string | null;
+  status: LeadStatus;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type Confidence = "high" | "medium" | "low";
+
+export interface LeadSource {
+  provider: string;
+  reference: string;
+  source_url: string | null;
+  source_date: string | null;
+  confidence: Confidence | null;
+  confidence_reasons: string[];
+  record: Record<string, string>;
+  collected_at: string;
+}
+
+export interface LeadDetail extends Lead {
+  sources: LeadSource[];
+}
+
+export type JobStatus = "queued" | "running" | "paused" | "succeeded" | "failed" | "cancelled";
+
+export interface Job {
+  id: string;
+  kind: "lead_import" | "lead_discovery";
+  status: JobStatus;
+  title: string;
+  done: number;
+  total: number;
+  result: {
+    created?: number;
+    duplicate?: number;
+    removed_before?: number;
+    skipped?: number;
+    problem_count?: number;
+    problems?: { row: number; message: string }[];
+  };
+  error: string | null;
+  created_at: string;
+  finished_at: string | null;
+}
+
+export interface ImportPreview {
+  headers: string[];
+  row_count: number;
+  sample: string[][];
+  mapping: Record<string, number>;
+}
+
+export interface DiscoveryProvider {
+  name: string;
+  label: string;
+  licence: string;
+  coverage: { country_code: string; as_of: string; business_count: number }[];
+}
+
+export interface DiscoveryPreview {
+  count: number;
+  more: boolean;
+  sample: {
+    name: string;
+    website_url: string | null;
+    locality: string | null;
+    category: string | null;
+    source_url: string | null;
+    source_date: string | null;
+    confidence: Confidence | null;
+    confidence_reasons: string[];
+    existing_lead_id: string | null;
+  }[];
 }
 
 export class ApiError extends Error {

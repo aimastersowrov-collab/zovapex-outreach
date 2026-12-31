@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -6,7 +6,9 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
+    LargeBinary,
     MetaData,
     String,
     Text,
@@ -14,7 +16,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from zovapex.core.permissions import Role
@@ -146,3 +148,175 @@ class AuditLog(IdMixin, Base):
     ip_address: Mapped[str | None] = mapped_column(String(64))
     # clock_timestamp, not now(): several entries in one transaction keep their order.
     created_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+
+
+class Service(IdMixin, CreatedMixin, Base):
+    """Something this organization sells. Later stages may only pitch what is listed here."""
+
+    __tablename__ = "services"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id"),
+        Index("uq_services_org_name", "organization_id", func.lower(text("name")), unique=True),
+    )
+
+    organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"))
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(String(2000))
+    # Observable problems this service fixes, one per entry.
+    problems: Mapped[list[str]] = mapped_column(ARRAY(String(200)), server_default=text("'{}'"))
+    ideal_customer: Mapped[str | None] = mapped_column(String(500))
+    page_url: Mapped[str | None] = mapped_column(String(500))
+    archived_at: Mapped[datetime | None]
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class Lead(IdMixin, CreatedMixin, Base):
+    __tablename__ = "leads"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id"),
+        CheckConstraint("status IN ('new', 'qualified', 'not_a_fit')", name="status_valid"),
+        Index(
+            "uq_leads_org_domain",
+            "organization_id",
+            "domain",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL AND domain IS NOT NULL"),
+        ),
+        Index("ix_leads_org_created", "organization_id", "created_at", "id"),
+        Index("ix_leads_org_name_key", "organization_id", "name_key"),
+    )
+
+    organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"))
+    name: Mapped[str] = mapped_column(String(200))
+    # Name without case, accents, punctuation and legal suffixes. Used to find duplicates.
+    name_key: Mapped[str] = mapped_column(String(200))
+    website_url: Mapped[str | None] = mapped_column(String(500))
+    # Host that identifies the business. NULL when the website is a page on a shared platform.
+    domain: Mapped[str | None] = mapped_column(String(253))
+    phone: Mapped[str | None] = mapped_column(String(50))
+    address: Mapped[str | None] = mapped_column(String(300))
+    locality: Mapped[str | None] = mapped_column(String(120))
+    region: Mapped[str | None] = mapped_column(String(120))
+    postcode: Mapped[str | None] = mapped_column(String(20))
+    country_code: Mapped[str | None] = mapped_column(String(2))
+    category: Mapped[str | None] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(20), server_default="new")
+    notes: Mapped[str | None] = mapped_column(String(5000))
+    deleted_at: Mapped[datetime | None]
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class LeadSource(IdMixin, Base):
+    """Where a lead came from and exactly what that source said. Never edited."""
+
+    __tablename__ = "lead_sources"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "lead_id"],
+            ["leads.organization_id", "leads.id"],
+            name="fk_lead_sources_lead",
+        ),
+        UniqueConstraint("organization_id", "lead_id", "provider", "reference"),
+    )
+
+    organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"))
+    lead_id: Mapped[UUID]
+    provider: Mapped[str] = mapped_column(String(40))
+    reference: Mapped[str] = mapped_column(String(300))
+    source_url: Mapped[str | None] = mapped_column(String(500))
+    # Date the source itself last confirmed the record, when it says so.
+    source_date: Mapped[date | None]
+    # NULL for data a person provided: Zovapex has no basis to rate it.
+    confidence: Mapped[str | None] = mapped_column(String(10))
+    confidence_reasons: Mapped[list[str]] = mapped_column(
+        ARRAY(String(200)), server_default=text("'{}'")
+    )
+    record: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    collected_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+
+
+class AutomationJob(IdMixin, CreatedMixin, Base):
+    __tablename__ = "automation_jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'running', 'paused', 'succeeded', 'failed', 'cancelled')",
+            name="status_valid",
+        ),
+        Index("ix_automation_jobs_org_created", "organization_id", "created_at", "id"),
+        Index(
+            "ix_automation_jobs_unfinished",
+            "updated_at",
+            postgresql_where=text("status IN ('queued', 'running')"),
+        ),
+    )
+
+    organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"))
+    kind: Mapped[str] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(20), server_default="queued")
+    title: Mapped[str] = mapped_column(String(300))
+    # Everything the job needs to run. Can hold a whole uploaded file, so it is loaded only on
+    # request and removed when the job ends.
+    payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), deferred=True)
+    # Position after the last committed step, so a restarted worker continues from there.
+    cursor: Mapped[str | None] = mapped_column(String(300))
+    done: Mapped[int] = mapped_column(server_default="0")
+    total: Mapped[int] = mapped_column(server_default="0")
+    result: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    # Starts since the last step that succeeded.
+    attempts: Mapped[int] = mapped_column(server_default="0")
+    error: Mapped[str | None] = mapped_column(String(500))
+    created_by_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    finished_at: Mapped[datetime | None]
+    updated_at: Mapped[datetime] = mapped_column(
+        server_default=func.now(), onupdate=func.clock_timestamp()
+    )
+
+
+class IntegrationCredential(IdMixin, CreatedMixin, Base):
+    """A customer's secret for an outside service, encrypted before it reaches the database."""
+
+    __tablename__ = "integration_credentials"
+    __table_args__ = (UniqueConstraint("organization_id", "provider"),)
+
+    organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"))
+    provider: Mapped[str] = mapped_column(String(40))
+    key_id: Mapped[str] = mapped_column(String(40))
+    nonce: Mapped[bytes] = mapped_column(LargeBinary)
+    ciphertext: Mapped[bytes] = mapped_column(LargeBinary)
+    hint: Mapped[str] = mapped_column(String(10))
+    created_by_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class Place(Base):
+    """Shared business directory. Public open data, the same for every organization."""
+
+    __tablename__ = "places"
+    __table_args__ = (
+        Index("ix_places_locality", "country_code", func.lower(text("locality")), "id"),
+        Index("ix_places_region", "country_code", func.lower(text("region")), "id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    address: Mapped[str | None] = mapped_column(String(300))
+    locality: Mapped[str | None] = mapped_column(String(120))
+    region: Mapped[str | None] = mapped_column(String(120))
+    postcode: Mapped[str | None] = mapped_column(String(20))
+    country_code: Mapped[str] = mapped_column(String(2))
+    phone: Mapped[str | None] = mapped_column(String(50))
+    website: Mapped[str | None] = mapped_column(String(500))
+    domain: Mapped[str | None] = mapped_column(String(253))
+    categories: Mapped[str] = mapped_column(String(1000), server_default="")
+    refreshed_on: Mapped[date | None]
+
+
+class PlaceDataset(Base):
+    """Which release of the directory is loaded for each country."""
+
+    __tablename__ = "place_datasets"
+
+    country_code: Mapped[str] = mapped_column(String(2), primary_key=True)
+    release: Mapped[date]
+    place_count: Mapped[int]
+    loaded_at: Mapped[datetime] = mapped_column(server_default=func.now())

@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, LayoutDashboard, LogOut, Menu, Settings, Users, X } from "lucide-react";
+import { Activity, Building2, LayoutDashboard, LogOut, Menu, Settings, Users, Wrench, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -20,6 +20,8 @@ const NAVIGATION: {
   permission: Permission;
 }[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, permission: "organization:read" },
+  { href: "/leads", label: "Leads", icon: Building2, permission: "leads:read" },
+  { href: "/services", label: "Services", icon: Wrench, permission: "services:read" },
   { href: "/team", label: "Team", icon: Users, permission: "members:read" },
   { href: "/activity", label: "Activity log", icon: Activity, permission: "audit:read" },
   { href: "/settings", label: "Settings", icon: Settings, permission: "organization:read" },

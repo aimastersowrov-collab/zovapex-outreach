@@ -1,10 +1,10 @@
-import type { AuditEntry, Role } from "./api";
+import type { AuditEntry, Job, JobStatus, LeadStatus, Role } from "./api";
 
 export const ROLES: { value: Role; label: string; description: string }[] = [
   { value: "owner", label: "Owner", description: "Everything, including other owners" },
   { value: "admin", label: "Admin", description: "Workspace settings, team and activity log" },
-  { value: "manager", label: "Manager", description: "Will run campaigns and approve emails" },
-  { value: "member", label: "Member", description: "Will work leads and edit drafts" },
+  { value: "manager", label: "Manager", description: "Services, leads, and later campaigns and approvals" },
+  { value: "member", label: "Member", description: "Finds, imports and edits leads" },
   { value: "viewer", label: "Viewer", description: "Read only" },
 ];
 
@@ -27,12 +27,57 @@ export function formatDate(iso: string) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(iso));
 }
 
+/** A calendar date such as 2026-12-01, which must not shift with the reader's time zone. */
+export function formatDay(day: string) {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(day));
+}
+
+export function formatNumber(value: number) {
+  return new Intl.NumberFormat("en").format(value);
+}
+
+export const LEAD_STATUSES: { value: LeadStatus; label: string }[] = [
+  { value: "new", label: "New" },
+  { value: "qualified", label: "Qualified" },
+  { value: "not_a_fit", label: "Not a fit" },
+];
+
+export function leadStatusLabel(status: string) {
+  return LEAD_STATUSES.find((item) => item.value === status)?.label ?? status;
+}
+
+export const JOB_STATUSES: Record<JobStatus, { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
+  queued: { label: "Waiting", tone: "neutral" },
+  running: { label: "Running", tone: "neutral" },
+  paused: { label: "Paused", tone: "warning" },
+  succeeded: { label: "Finished", tone: "success" },
+  failed: { label: "Stopped", tone: "danger" },
+  cancelled: { label: "Cancelled", tone: "neutral" },
+};
+
+/** What a job has done so far, leaving out anything that did not happen. */
+export function describeJob({ result }: Job) {
+  const parts = [`${formatNumber(result.created ?? 0)} added`];
+  if (result.duplicate) parts.push(`${formatNumber(result.duplicate)} already in your leads`);
+  if (result.removed_before) parts.push(`${formatNumber(result.removed_before)} deleted earlier, so not added`);
+  if (result.skipped) parts.push(`${formatNumber(result.skipped)} without a name`);
+  return parts.join(", ");
+}
+
 const FIELD_NAMES: Record<string, string> = {
   name: "name",
   country_code: "country",
   timezone: "time zone",
   website_url: "website",
   postal_address: "postal address",
+  phone: "phone",
+  address: "address",
+  locality: "city",
+  region: "state",
+  postcode: "postcode",
+  category: "category",
+  status: "status",
+  notes: "notes",
 };
 
 /** What happened, phrased to follow the actor's email address. */
@@ -63,6 +108,31 @@ export function describeActivity({ action, details }: AuditEntry): string {
       return "changed their password";
     case "auth.password_reset":
       return "reset their password";
+    case "service.created":
+    case "service.updated":
+    case "service.archived":
+    case "service.restored":
+      return `${action.slice("service.".length)} the service ${text("name")}`;
+    case "lead.created":
+      return `added the lead ${text("name")}`;
+    case "lead.updated": {
+      const fields = Array.isArray(details.fields) ? details.fields.map(String) : [];
+      return `changed ${text("name")}: ${fields.map((f) => FIELD_NAMES[f] ?? f).join(", ")}`;
+    }
+    case "lead.deleted":
+      return `deleted the lead ${text("name")}`;
+    case "lead.status_changed":
+      return `marked ${text("count")} ${details.count === 1 ? "lead" : "leads"} as ${leadStatusLabel(text("to")).toLowerCase()}`;
+    case "job.created":
+      return `started: ${text("title")}`;
+    case "job.paused":
+    case "job.resumed":
+    case "job.cancelled":
+      return `${action.slice("job.".length)}: ${text("title")}`;
+    case "job.succeeded":
+      return `finished: ${text("title")}`;
+    case "job.failed":
+      return `stopped with a problem: ${text("title")}`;
     default:
       return action;
   }

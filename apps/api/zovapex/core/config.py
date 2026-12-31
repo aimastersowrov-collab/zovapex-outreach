@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_starttls: bool = False
 
+    # Encrypts customers' provider credentials. Comma-separated "name:base64 of 32 bytes". The first
+    # key encrypts; the others can still decrypt, which is what makes rotation possible.
+    credential_keys: str = ""
+
     sentry_dsn: str = ""
     otel_exporter_otlp_endpoint: str = ""
     log_level: str = "INFO"

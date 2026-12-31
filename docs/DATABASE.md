@@ -14,7 +14,7 @@ Each transaction sets, using `set_config(..., is_local => true)`:
 
 Tenant tables have `ENABLE` and `FORCE ROW LEVEL SECURITY`. A missing setting evaluates to NULL and matches no rows. The runtime role `zovapex_app` is not the owner, a superuser or `BYPASSRLS`; the API refuses to start in production otherwise.
 
-`users`, `auth_sessions` and `auth_tokens` are global identity tables without RLS, because they are read before a tenant is known. Only the `auth` and `team` modules query them.
+`users`, `auth_sessions` and `auth_tokens` are global identity tables without RLS, because they are read before a tenant is known. Only the `auth` and `team` modules query them. `places` and `place_datasets` are also global: public directory data, the same for everyone, which the runtime role can only read.
 
 ## ER diagram: implemented
 
@@ -27,6 +27,11 @@ erDiagram
   users ||--o{ auth_sessions : opens
   users ||--o{ auth_tokens : receives
   organizations ||--o{ auth_sessions : "active in"
+  organizations ||--o{ services : sells
+  organizations ||--o{ leads : owns
+  leads ||--|{ lead_sources : "found via"
+  organizations ||--o{ automation_jobs : runs
+  organizations ||--o{ integration_credentials : stores
 ```
 
 | Table | Key points |
@@ -38,14 +43,19 @@ erDiagram
 | `auth_sessions` | Token stored as SHA-256; idle and absolute expiry; revocation |
 | `auth_tokens` | Single-use email verification and password reset tokens |
 | `audit_logs` | Runtime role has only SELECT and INSERT |
+| `services` | Unique name per organization, ignoring case; archived, never deleted |
+| `leads` | Unique `(organization_id, domain)` among live rows; `name_key` for duplicate checks; soft delete, remembered so automatic runs do not add it again |
+| `lead_sources` | Provider, reference, URL, source date, confidence with reasons, original record. Runtime role has only SELECT and INSERT |
+| `automation_jobs` | Position, counts and payload; payload removed when the job succeeds or is cancelled |
+| `integration_credentials` | AES-256-GCM ciphertext, nonce, key id, masked hint; unique per provider |
+| `places` | Shared directory from Foursquare Open Source Places; loaded by the operator as table owner |
+| `place_datasets` | Release date and size of each loaded country |
 
 ## ER diagram: planned
 
 ```mermaid
 erDiagram
-  organizations ||--o{ leads : owns
   leads ||--o{ lead_contacts : has
-  leads ||--o{ lead_sources : "found via"
   leads ||--o{ website_pages : has
   leads ||--o{ research_reports : has
   research_reports ||--o{ research_evidence : cites
@@ -66,18 +76,13 @@ erDiagram
   inbox_threads ||--o{ inbox_messages : contains
   inbox_messages ||--o{ reply_classifications : classified
   organizations ||--o{ suppressions : keeps
-  organizations ||--o{ integration_credentials : stores
-  organizations ||--o{ automation_jobs : runs
   organizations ||--|| subscriptions : pays
   organizations ||--o{ usage_records : accrues
 ```
 
 | Table | Important constraints |
 |---|---|
-| `services` | Tenant's own service catalogue |
-| `leads` | Unique `(org, normalized_domain)`; trigram index on name for fuzzy de-duplication; soft delete |
 | `lead_contacts` | Unique `(org, lead, email_normalized)`; `recipient_type` (corporate, sole trader, unknown); address source URL |
-| `lead_sources` | Provider, source URL, discovered at, licence, `expires_at` when the provider limits storage |
 | `website_pages` | Content hash, fetch status; body in object storage |
 | `research_reports` | Versioned; model, prompt version, tokens, cost |
 | `research_evidence` | Exact quote or measurement, page id, URL, captured at. NOT NULL source |
@@ -89,7 +94,6 @@ erDiagram
 | `email_messages` | Unique idempotency key; unique `(campaign_lead, step)` |
 | `email_events` | Unique `(provider, provider_event_id)` against replay |
 | `suppressions` | Unique `(org, email_hash)`; retained after contact deletion |
-| `integration_credentials` | AES-GCM ciphertext and key id; API returns only a masked hint |
 | `usage_records` | Append-only; unique idempotency key |
 
 Foreign keys between tenant tables are composite on `(organization_id, id)`. Every tenant table is indexed with `organization_id` first.

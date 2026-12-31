@@ -11,6 +11,7 @@ from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from zovapex.core.bodylimit import BodyLimit
 from zovapex.core.config import get_settings
 from zovapex.core.db import assert_runtime_role_is_restricted, get_engine
 from zovapex.core.errors import error_response, install_error_handlers
@@ -18,12 +19,18 @@ from zovapex.core.logging import configure_logging
 from zovapex.core.ratelimit import get_redis
 from zovapex.modules.audit.routes import router as audit_router
 from zovapex.modules.auth.routes import router as auth_router
+from zovapex.modules.discovery.routes import router as discovery_router
+from zovapex.modules.jobs.routes import router as jobs_router
+from zovapex.modules.leads.routes import router as leads_router
 from zovapex.modules.organizations.routes import router as organizations_router
 from zovapex.modules.overview.routes import router as overview_router
+from zovapex.modules.services.routes import router as services_router
 from zovapex.modules.team.routes import router as team_router
 
 log = structlog.get_logger()
 
+# The largest legitimate request is a CSV file of 4 million characters, escaped as JSON.
+MAX_BODY_BYTES = 9_000_000
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
@@ -74,6 +81,7 @@ def create_app() -> FastAPI:
         openapi_url=None if settings.is_production else "/openapi.json",
     )
     install_error_handlers(app)
+    app.add_middleware(BodyLimit, max_bytes=MAX_BODY_BYTES)
 
     @app.middleware("http")
     async def request_context(
@@ -117,7 +125,17 @@ def create_app() -> FastAPI:
         return response
 
     v1 = APIRouter(prefix="/v1")
-    for router in (auth_router, organizations_router, team_router, audit_router, overview_router):
+    for router in (
+        auth_router,
+        organizations_router,
+        team_router,
+        audit_router,
+        overview_router,
+        services_router,
+        leads_router,
+        discovery_router,
+        jobs_router,
+    ):
         v1.include_router(router)
     app.include_router(v1)
 

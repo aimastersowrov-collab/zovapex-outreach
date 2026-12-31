@@ -2,7 +2,7 @@
 
 Cold outreach written from evidence on each prospect's own website. Multi-tenant SaaS.
 
-**Status:** Sprint 01 (foundation) is complete. Lead discovery, research, drafting and sending are not built yet; see [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status:** Sprints 01 (foundation) and 02 (services, leads, CSV import, business directory search, background jobs) are complete. Website research, drafting and sending are not built yet; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Run it
 
@@ -30,7 +30,21 @@ cd apps/api && uv sync && ZOVAPEX_MIGRATION_DATABASE_URL=postgresql+psycopg://zo
 cd apps/web && pnpm install && pnpm dev
 ```
 
-Account emails are printed in the worker log (`uv run celery -A zovapex.worker.app worker`) unless `ZOVAPEX_MAIL_BACKEND=smtp`.
+Imports, searches and account emails need the worker, `uv run celery -A zovapex.worker.app worker`. The scheduler, `uv run celery -A zovapex.worker.app beat`, restarts jobs whose worker died. Account emails are printed in the worker log unless `ZOVAPEX_MAIL_BACKEND=smtp`.
+
+## Load the business directory
+
+"Find businesses" searches a local copy of [Foursquare Open Source Places](https://docs.foursquare.com/data-products/docs/access-fsq-os-places). It stays empty, and says so, until you load at least one country:
+
+1. Create a free account on the Foursquare Places Portal and generate an access token.
+2. Use the connection snippet shown in the portal to export the places of your country as Parquet files.
+3. Load them. Running it again with a newer release replaces that country in one step.
+
+```bash
+cd apps/api && ZOVAPEX_MIGRATION_DATABASE_URL=postgresql+psycopg://zovapex_owner:zovapex_owner@localhost:5432/zovapex uv run --extra directory python -m zovapex.modules.discovery.directory --country US --release 2026-12-01 '/path/to/places/*.parquet'
+```
+
+`--release` is the date of the Foursquare release you exported. Closed and disputed places are skipped, and email addresses in the dataset are never read.
 
 ## Test
 

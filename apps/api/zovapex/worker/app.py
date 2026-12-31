@@ -7,7 +7,9 @@ from zovapex.core.logging import configure_logging
 
 settings = get_settings()
 
-celery_app = Celery("zovapex", broker=settings.redis_url, include=["zovapex.worker.tasks"])
+celery_app = Celery(
+    "zovapex", broker=settings.redis_url, include=["zovapex.worker.tasks", "zovapex.worker.jobs"]
+)
 celery_app.conf.update(
     task_serializer="json",
     accept_content=["json"],
@@ -25,7 +27,8 @@ celery_app.conf.update(
         "purge-expired-auth": {
             "task": "zovapex.purge_expired_auth",
             "schedule": crontab(hour="3", minute="17"),
-        }
+        },
+        "resume-stale-jobs": {"task": "zovapex.resume_stale_jobs", "schedule": 60.0},
     },
 )
 

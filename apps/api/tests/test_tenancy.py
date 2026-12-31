@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import delete, func, select, text, update
-from sqlalchemy.exc import DBAPIError, ProgrammingError
+from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 from sqlalchemy.orm import Session
 
 from tests.conftest import Join, Mail, SignUp, error_code, membership_id
@@ -14,11 +14,32 @@ from zovapex.core.db import (
     session_scope,
     set_context,
 )
-from zovapex.models import AuditLog, Base, Invitation, Membership, Organization
+from zovapex.models import (
+    AuditLog,
+    AutomationJob,
+    Base,
+    IntegrationCredential,
+    Invitation,
+    Lead,
+    LeadSource,
+    Membership,
+    Organization,
+    Service,
+)
 
-TENANT_MODELS = (Organization, Membership, Invitation, AuditLog)
+OWNED_MODELS = (
+    Membership,
+    Invitation,
+    AuditLog,
+    Service,
+    Lead,
+    LeadSource,
+    AutomationJob,
+    IntegrationCredential,
+)
+TENANT_MODELS = (Organization, *OWNED_MODELS)
 # Read before a tenant is known; see docs/DATABASE.md.
-GLOBAL_TABLES = {"users", "auth_sessions", "auth_tokens"}
+GLOBAL_TABLES = {"users", "auth_sessions", "auth_tokens", "places", "place_datasets"}
 
 
 @pytest.fixture
@@ -27,7 +48,28 @@ def two_tenants(sign_up: SignUp) -> tuple[UUID, UUID]:
     for name in ("ana", "bob"):
         client = sign_up(name, f"{name} ltd")
         client.post("/v1/invitations", json={"email": f"friend@{name}.com", "role": "member"})
-        ids.append(UUID(client.get("/v1/me").json()["active_organization_id"]))
+        me = client.get("/v1/me").json()
+        organization_id = UUID(me["active_organization_id"])
+        ids.append(organization_id)
+        service = {"name": "SEO", "description": "Search optimisation", "problems": ["Slow site"]}
+        assert client.post("/v1/services", json=service).status_code == 201
+        assert client.post("/v1/leads", json={"name": "Shared Cafe"}).status_code == 201
+        file = {"filename": "a.csv", "content": "name\nCafe", "mapping": {"name": 0}}
+        assert client.post("/v1/leads/imports", json=file).status_code == 201
+        with session_scope() as db:
+            set_context(db, organization_id=organization_id)
+            db.add(
+                IntegrationCredential(
+                    organization_id=organization_id,
+                    provider="test",
+                    key_id="k",
+                    nonce=b"n",
+                    ciphertext=b"c",
+                    hint="…",
+                    created_by_user_id=UUID(me["user"]["id"]),
+                )
+            )
+            db.commit()
     return ids[0], ids[1]
 
 
@@ -51,7 +93,7 @@ def test_every_table_is_isolated_or_deliberately_global() -> None:
 
 def test_no_context_sees_nothing(two_tenants: tuple[UUID, UUID]) -> None:
     with session_scope() as db:
-        assert [count(db, model) for model in TENANT_MODELS] == [0, 0, 0, 0]
+        assert [count(db, model) for model in TENANT_MODELS] == [0] * len(TENANT_MODELS)
 
 
 def test_context_sees_only_its_tenant(two_tenants: tuple[UUID, UUID]) -> None:
@@ -59,7 +101,7 @@ def test_context_sees_only_its_tenant(two_tenants: tuple[UUID, UUID]) -> None:
     with session_scope() as db:
         set_context(db, organization_id=ana)
         assert set(db.scalars(select(Organization.id))) == {ana}
-        for model in (Membership, Invitation, AuditLog):
+        for model in OWNED_MODELS:
             assert set(db.scalars(select(model.organization_id))) == {ana}
 
 
@@ -73,6 +115,28 @@ def test_writes_to_another_tenant_fail(two_tenants: tuple[UUID, UUID]) -> None:
         db.add(AuditLog(organization_id=bob, action="forged"))
         with pytest.raises(ProgrammingError, match="row-level security"):
             db.flush()
+
+
+def test_a_row_cannot_point_at_another_tenants_lead(two_tenants: tuple[UUID, UUID]) -> None:
+    ana, bob = two_tenants
+    with session_scope() as db:
+        set_context(db, organization_id=bob)
+        lead_id = db.scalars(select(Lead.id)).first()
+    with session_scope() as db:
+        set_context(db, organization_id=ana)
+        db.add(
+            LeadSource(organization_id=ana, lead_id=lead_id, provider="x", reference="x", record={})
+        )
+        with pytest.raises(IntegrityError, match="fk_lead_sources_lead"):
+            db.flush()
+
+
+def test_job_sweep_is_read_only(two_tenants: tuple[UUID, UUID]) -> None:
+    with session_scope() as db:
+        db.execute(text("SELECT set_config('app.job_sweep', 'on', true)"))
+        assert count(db, AutomationJob) == 2
+        assert count(db, Lead) == 0
+        assert db.execute(update(AutomationJob).values(title="x")).rowcount == 0
 
 
 def test_own_membership_elsewhere_is_read_only(two_tenants: tuple[UUID, UUID]) -> None:
@@ -103,9 +167,14 @@ def test_context_survives_commit_but_not_the_connection(two_tenants: tuple[UUID,
         assert count(db, Organization) == 0
 
 
-def test_audit_log_is_append_only(two_tenants: tuple[UUID, UUID]) -> None:
+def test_audit_log_and_provenance_are_append_only(two_tenants: tuple[UUID, UUID]) -> None:
     ana, _ = two_tenants
-    for statement in (update(AuditLog).values(action="x"), delete(AuditLog)):
+    for statement in (
+        update(AuditLog).values(action="x"),
+        delete(AuditLog),
+        update(LeadSource).values(reference="x"),
+        delete(LeadSource),
+    ):
         with session_scope() as db:
             set_context(db, organization_id=ana)
             with pytest.raises(ProgrammingError, match="permission denied"):
