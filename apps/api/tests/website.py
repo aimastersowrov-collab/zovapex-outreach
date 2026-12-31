@@ -86,6 +86,20 @@ SITES: dict[str, dict[str, Answer]] = {
             ),
         )
     },
+    "hints.test": {
+        "/": (
+            200,
+            "text/html",
+            html(
+                "Hints",
+                f"<h1>Hints</h1>{FILLER}<div class='google-reviews'></div>"
+                '<form style="display:none"><input type="email"></form>'
+                '<a href="tel:+61255501234">(02) 5550 1234</a>'
+                '<div data-to="https://www.facebook.com/hintstest"></div>'
+                '<div itemscope itemtype="https://schema.org/Plumber"></div>',
+            ),
+        )
+    },
     "blocked.test": {"/": (403, "text/html", "no")},
     "busy.test": {"/": (429, "text/html", "slow down")},
     "challenge.test": {

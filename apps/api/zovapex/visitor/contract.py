@@ -66,6 +66,10 @@ class Facts(BaseModel):
     structured_types: list[Line] = Field(max_length=50)
     has_phone_link: bool
     has_email_link: bool
+    # Distance of the first visible phone or email link from the top of the page.
+    contact_link_top: int | None = None
+    # Things the code of the page hints at, whether or not they were visible.
+    signs: list[Literal["reviews", "social", "form", "business"]] = Field(default=[], max_length=4)
     image_count: Count
     images_without_alt: Count
     broken_images: list[Url] = Field(max_length=10)

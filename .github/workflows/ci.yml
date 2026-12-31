@@ -91,3 +91,14 @@ jobs:
           --security-opt seccomp=infra/chromium-seccomp.json zovapex-visitor python -c
           "from playwright.sync_api import sync_playwright as s;
           p = s().start(); print(p.chromium.launch(chromium_sandbox=True).version); p.stop()"
+
+  # The app as the README says to start it. The website does not exist, so CI needs no internet.
+  stack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cp .env.example .env
+      - run: docker compose up -d --build --quiet-pull
+      - run: infra/smoke.sh
+      - run: docker compose ps -a && docker compose logs --tail 40
+        if: failure()

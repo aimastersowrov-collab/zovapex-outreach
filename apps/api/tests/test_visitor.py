@@ -212,6 +212,14 @@ def test_the_footer_of_a_page_with_a_huge_menu_is_read(websites: Websites) -> No
     assert facts.links[-1].url == "https://www.instagram.com/bigshoptest"
 
 
+def test_signs_of_things_not_shown_are_noticed(websites: Websites) -> None:
+    facts = visit(websites, "http://hints.test/").facts
+    assert facts and set(facts.signs) == {"reviews", "form", "social", "business"}
+    assert facts.contact_link_top is not None
+    plain = visit(websites, "http://flawed.test/").facts
+    assert plain and (plain.signs, plain.contact_link_top) == ([], None)
+
+
 def test_a_hidden_main_heading_is_noticed(websites: Websites) -> None:
     hidden = visit(websites, "http://flawed.test/about").facts
     missing = visit(websites, "http://flawed.test/").facts

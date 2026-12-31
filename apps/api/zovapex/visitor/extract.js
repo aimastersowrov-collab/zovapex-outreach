@@ -20,8 +20,10 @@
   let links = [];
   const known = new Set();
   let hasPhone = false;
+  let contactTop = null;
   let hasEmail = false;
   for (const a of all("a[href]", 3000)) {
+    if (/^(tel|mailto):/i.test(a.getAttribute("href")) && top(a) !== null) contactTop = Math.min(contactTop ?? Infinity, top(a));
     if (/^tel:/i.test(a.getAttribute("href"))) hasPhone = true;
     else if (/^mailto:/i.test(a.getAttribute("href"))) hasEmail = true;
     else if (/^https?:$/.test(a.protocol) && a.href.length < 1500) {
@@ -34,6 +36,16 @@
   // Of a huge menu the middle goes, because the top and the footer say most about a business.
   const linksCut = links.length > 400;
   if (linksCut) links = [...links.slice(0, 200), ...links.slice(-200)];
+
+  // Signs in the code of things a visitor may only see later, in a pop-up or a widget. They prove
+  // nothing by themselves, but they forbid the claim that the thing does not exist.
+  const signs = [];
+  const named = all("[id],[class],[aria-label]", 5000).map((e) => `${e.id} ${e.getAttribute("class") ?? ""} ${e.getAttribute("aria-label") ?? ""}`).join("\n");
+  if (/testimonial|(^|[^p])review|bewertung|recensi|reseñ|temoignage|ervaringen/im.test(named)) signs.push("reviews");
+  const source = document.documentElement.outerHTML.slice(0, 5_000_000).replaceAll("\\/", "/");
+  if (/\/\/(www\.)?(facebook|instagram|linkedin|tiktok|youtube|pinterest|twitter|x)\.com\/(?!tr\b|2008|plugins|sharer?\b|embed|intent|en_us|v\d|iframe_api|watch|widgets)[@\w][\w.@/-]{2,}/i.test(source)) signs.push("social");
+  if (all("form", 50).some((f) => f.getAttribute("role") !== "search" && !f.querySelector('input[type="search"],input[type="password"],input[name="s"],input[name="q"]'))) signs.push("form");
+  if (document.querySelector('[itemtype*="schema.org"]')) signs.push("business");
 
   const types = new Set();
   const collect = (value, depth) => {
@@ -94,6 +106,8 @@
     structured_types: [...types],
     has_phone_link: hasPhone,
     has_email_link: hasEmail,
+    contact_link_top: contactTop,
+    signs,
     image_count: images.length,
     images_without_alt: images.filter((i) => !i.hasAttribute("alt")).length,
     broken_images: broken.slice(0, 10).map((i) => (i.currentSrc || i.src).slice(0, 1500)),

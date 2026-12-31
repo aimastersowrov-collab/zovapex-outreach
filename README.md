@@ -14,6 +14,8 @@ cp .env.example .env
 docker compose up --build
 ```
 
+The first start builds everything and takes a while. To check that the whole app works, run `infra/smoke.sh`, or `infra/smoke.sh https://example.com` to include a visit to a real website.
+
 - App: http://localhost:3000
 - Account emails (verification, invitations): http://localhost:8025
 - API docs: http://localhost:8000/docs

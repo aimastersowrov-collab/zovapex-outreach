@@ -120,7 +120,6 @@ class Result:
 CHECKS: list[Check] = []
 
 MEASURED = "Read directly from the page."
-TOO_MANY_LINKS = "A page has more links than we read, so this one may exist."
 NO_WORDS = "The website does not say it is in a language whose wording we know."
 
 
@@ -147,6 +146,17 @@ def _absence(site: Site) -> str:
         f"Looked for on the {_count(len(site.pages), 'page')} we opened. "
         "It may exist on a page we did not open."
     )
+
+
+def _unproven(site: Site, sign: str | None = None) -> str | None:
+    """Why something we did not see may still exist. Then its absence must not be claimed."""
+    if any(p.facts.links_cut for p in site.pages):
+        return "A page has more links than we read, so this one may exist."
+    if sum(p.facts.text_length for p in site.pages) < 300:
+        return "The website showed us almost no text, so it may not have loaded completely."
+    if any(sign in p.facts.signs for p in site.pages):
+        return "The code of the website hints at it, but we did not see it. Please look yourself."
+    return None
 
 
 def _everywhere(site: Site, observed: str) -> list[Evidence]:
@@ -584,9 +594,12 @@ def _sitemap(site: Site) -> Outcome:
     )
 
 
-_BUSINESS_TYPE = re.compile(
-    r"business|organi[sz]ation|store|shop|restaurant|cafe|dentist|clinic|physician|medical|attorney"
-    r"|legalservice|contractor|plumber|electrician|salon|hotel|lodging|agent|service$|corporation",
+# Kinds that describe a page or its content. Every other kind, such as "AutoRepair", describes the
+# business: there are hundreds, so an unknown one must not lead to "no business details".
+_CONTENT_TYPE = re.compile(
+    r"^(https?://schema\.org/)?(web|.*page$|.*action$|.*list$|.*object$|.*article$|.*posting$"
+    r"|listitem|entrypoint|blog|person|question|answer|propertyvalue|sitenavigation|wp|product"
+    r"|offer|brand|service$|review|rating|comment|howto|event|thing$|speakable|creativework)",
     re.IGNORECASE,
 )
 
@@ -605,11 +618,14 @@ _BUSINESS_TYPE = re.compile(
 )
 def _business_details(site: Site) -> Outcome:
     named = [
-        (p, [t for t in p.facts.structured_types if _BUSINESS_TYPE.search(t)]) for p in site.pages
+        (p, [t for t in p.facts.structured_types if not _CONTENT_TYPE.search(t)])
+        for p in site.pages
     ]
     evidence = [Evidence(p.url, f"Marked up as {', '.join(t[:3])}.") for p, t in named if t]
     if evidence:
         return Passed("Gives search engines its business details", evidence, 90, MEASURED)
+    if reason := _unproven(site, "business"):
+        return NotTested(reason)
     return Found(
         "No business details for search engines",
         _everywhere(site, "No structured data (JSON-LD) that describes the business."),
@@ -724,6 +740,8 @@ def _contact(site: Site) -> Outcome:
             found.append(Evidence(page.url, f"Has {' and '.join(ways)}."))
     if found:
         return Passed("Visitors can get in touch from the website", found, 90, MEASURED)
+    if reason := _unproven(site, "form"):
+        return NotTested(reason)
     return Found(
         "No phone link, email link or form found",
         _everywhere(site, "No phone link, email link or enquiry form."),
@@ -792,8 +810,8 @@ def _online_enquiry(site: Site) -> Outcome:
         return Passed("Visitors can enquire or book online", found, 80, MEASURED)
     if any(CART.search(urlsplit(x.url).path) for p in site.pages for x in p.facts.links):
         return NotTested("The website is an online shop, where visitors buy instead of enquiring.")
-    if any(p.facts.links_cut for p in site.pages):
-        return NotTested(TOO_MANY_LINKS)
+    if reason := _unproven(site, "form"):
+        return NotTested(reason)
     return Found(
         "No online enquiry form or booking found",
         _everywhere(site, "No enquiry form, booking link or booking tool."),
@@ -821,6 +839,13 @@ def _first_screen(site: Site) -> Outcome:
         return NotTested(
             "The website is not set up for phones, so its first screen was not judged."
         )
+    if facts.contact_link_top is not None and facts.contact_link_top < FIRST_SCREEN:
+        return Passed(
+            "The first screen offers a clear next step",
+            [Evidence(site.home.url, "A phone or email link is visible without scrolling.")],
+            85,
+            MEASURED,
+        )
     visible = [
         x
         for x in [*facts.links, *facts.buttons]
@@ -845,6 +870,8 @@ def _first_screen(site: Site) -> Outcome:
         [x for x in [*facts.links, *facts.buttons] if x.top is not None and x.top < FIRST_SCREEN]
     ):
         return NotTested("The first screen has buttons without text, whose purpose is unclear.")
+    if reason := _unproven(site):
+        return NotTested(reason)
     return Found(
         "No clear next step on the first screen of a phone",
         [
@@ -944,8 +971,15 @@ def _services_page(site: Site) -> Outcome:
                     70,
                     MEASURED,
                 )
-    if any(p.facts.links_cut for p in site.pages):
-        return NotTested(TOO_MANY_LINKS)
+    for page in site.pages:
+        # Often one long page, or a page with a name of its own such as "How we help".
+        titles = [h.text for h in page.facts.headings]
+        titles += [page.facts.title] if page is not site.home else []
+        if title := next((t for t in titles if says(site.words.services, t)), None):
+            observed = f"A title or heading says “{title}”."
+            return Passed("Describes its services", [Evidence(page.url, observed)], 60, MEASURED)
+    if reason := _unproven(site):
+        return NotTested(reason)
     return Found(
         "No page about services or products found",
         _everywhere(site, "No link that names services, products or similar."),
@@ -982,8 +1016,8 @@ def _reviews(site: Site) -> Outcome:
                 75,
                 MEASURED,
             )
-    if any(p.facts.links_cut for p in site.pages):
-        return NotTested(TOO_MANY_LINKS)
+    if reason := _unproven(site, "reviews"):
+        return NotTested(reason)
     return Found(
         "No reviews or testimonials found",
         _everywhere(site, "No heading or link about reviews, testimonials or case studies."),
@@ -1038,8 +1072,8 @@ def _social(site: Site) -> Outcome:
             95,
             MEASURED,
         )
-    if any(p.facts.links_cut for p in site.pages):
-        return NotTested(TOO_MANY_LINKS)
+    if reason := _unproven(site, "social"):
+        return NotTested(reason)
     return Found(
         "No social profile is linked from the website",
         _everywhere(site, "No link to a social profile."),

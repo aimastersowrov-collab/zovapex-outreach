@@ -359,6 +359,39 @@ def test_a_missing_link_is_only_reported_when_all_links_were_read() -> None:
         assert isinstance(outcome(code, links_cut=True), NotTested), code
 
 
+def test_hints_in_the_code_forbid_a_claim_of_absence() -> None:
+    for code, sign in {"reviews": "reviews", "social": "social", "online_enquiry": "form",
+                       "contact": "form", "business_details": "business"}.items():  # fmt: skip
+        assert isinstance(outcome(code), Found), code
+        assert isinstance(outcome(code, signs=[sign]), NotTested), code
+        assert isinstance(outcome(code, text_length=50), NotTested), code
+
+
+def test_any_kind_of_business_counts_as_business_details() -> None:
+    for kind in ("AutoRepair", "HairSalon", "Dentist", "Organization", "HVACBusiness"):
+        assert isinstance(outcome("business_details", structured_types=[kind]), Passed), kind
+    page = ["WebSite", "WebPage", "BreadcrumbList", "ListItem", "SearchAction", "ImageObject"]
+    assert isinstance(outcome("business_details", structured_types=page), Found)
+
+
+def test_a_visible_phone_number_is_a_next_step() -> None:
+    assert isinstance(outcome("first_screen_action", contact_link_top=40), Passed)
+    assert isinstance(outcome("first_screen_action", contact_link_top=2000), Found)
+
+
+def test_services_can_be_named_in_a_heading() -> None:
+    headings = [{"level": 2, "text": "Our services"}]
+    assert isinstance(outcome("services_page", headings=headings), Passed)
+
+
+def test_log_books_are_no_booking() -> None:
+    english = languages.LANGUAGES["en"]
+    for text in ("Log book servicing", "Bookkeeping", "scheduled clean outs"):
+        assert not languages.says(english.booking, text), text
+    for text in ("Book now", "Online booking", "Schedule a visit"):
+        assert languages.says(english.booking, text), text
+
+
 def test_a_shop_needs_no_enquiry_form() -> None:
     cart = Link(url="https://a.example/cart", text="Cart", top=1)
     assert isinstance(outcome("online_enquiry", links=[cart]), NotTested)

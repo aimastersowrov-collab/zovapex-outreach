@@ -20,17 +20,20 @@ class Words:
     action: str
 
 
+# Not log books, bookkeeping or book shops.
+BOOK = r"(?<!log )(?<!log-)book(?!keep|s\b|let|shop|store)"
+
 LANGUAGES = {
     "en": Words(
         contact=r"contact|get in touch|find us|enquir|inquir",
-        booking=r"book|appointment|reserv|schedule",
+        booking=BOOK + r"|appointment|reserv|schedule (an?|your|now|online)\b",
         services=r"services?|treatments?|what we do|solutions|products|menu|practice areas"
         r"|our work",
         about=r"about|our (story|team)|meet the|who we are",
         pricing=r"pric(es?|ing)|fees|rates|packages",
         reviews=r"reviews?|testimonials?|case stud(y|ies)"
         r"|what our (clients|customers|patients) say",
-        action=r"contact|call|book|quote|enquir|inquir|appointment|reserv|schedule|get started"
+        action=BOOK + r"|contact|call|quote|enquir|inquir|appointment|reserv|schedule|get started"
         r"|get in touch|order|buy|shop|free (trial|consultation|estimate)|request|message us"
         r"|sign up|join|donate",
     ),

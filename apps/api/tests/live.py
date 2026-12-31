@@ -180,7 +180,7 @@ def compare(report: dict) -> None:  # type: ignore[type-arg]
     """
     if report["status"] != "complete":
         return
-    broken = [f for f in report["findings"] if f["code"] == "broken_links"][0]
+    broken = next(f for f in report["findings"] if f["code"] == "broken_links")
     agent = {"User-Agent": "ZovapexBot/1.0 (test run)"}
     with httpx2.Client(headers=agent, timeout=20, follow_redirects=True) as http:
 
