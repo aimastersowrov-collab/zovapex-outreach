@@ -2,6 +2,18 @@
 
 Planned for Sprints 04–08. Nothing calls a model yet. The measured signals and evidence exist since Sprint 03 as `research_pages` and `research_findings`.
 
+## Until a model is connected
+
+No AI package, key or call exists in the code, and no text is presented as AI output. Research and service matching use fixed rules. Any mock used later belongs in tests, is labelled as a mock, and cannot be switched on in production.
+
+What makes adding Claude later an addition and not a rebuild:
+
+- Findings are stored with an id, evidence, page address and confidence, which is exactly what a model step must cite.
+- Slow outside calls already have a place: `SlowStep` in the job framework fetches without a database lock and stores in a second step, with retry, pause and cancel.
+- Providers are Python protocols chosen in one function (`SiteVisitor`, `DiscoveryProvider`, `BlobStore`). The model provider will be a fourth one that returns nothing when it is not configured, as the visitor does today.
+- Customer keys have encrypted storage (`integration_credentials`).
+- Rule-based results stay the fallback when the model is off.
+
 ## Principle
 
 Code measures, the model interprets, code verifies. The model never decides who may be emailed and has no tool that sends, approves, or fetches an arbitrary URL.

@@ -19,7 +19,7 @@ The cloud container used for development allows only package registries and a fe
 `.github/workflows/live-research.yml` starts only by hand. It builds the production visitor image, runs it with its sandbox and the read-only settings from `docker-compose.yml`, creates a disposable database, and researches each address through the real API, job and database.
 
 1. On GitHub, open **Actions → Live research → Run workflow**.
-2. Enter one or more website addresses, separated by spaces. The input and the log are public, so do not enter clients or prospects.
+2. Enter one or more website addresses, separated by spaces. The input and the log are public, so do not enter clients or prospects, and delete the log afterwards when it is about small businesses.
 3. Read the log. For each website it lists the pages, every finding with evidence, and everything not tested. Lines starting with `second look` come from a separate plain request, to compare with the report.
 
 The run fails if a job fails, a finding has no evidence, a check is missing or a screenshot is missing. It does not fail because a website refuses the visit. That is a valid result.
@@ -60,9 +60,24 @@ The first runs produced wrong or misleading results, which local test websites h
 | Contact lenses as the contact page (Fielmann) | "Kontaktlinsen" starts like "Kontakt" |
 | Account form judged as an enquiry form (Bakers Delight) | Account pages were not recognised |
 
+### 31 December 2026: 15 small local businesses
+
+Plumbers, electricians, hair salons, garages, dentists and landscapers in Australia and New Zealand. They are not named here, and the logs were deleted, because a public list of their faults would be unfair. All 15 reports completed; none refused us. Sample services were used to try the matching.
+
+| | First round | After the fixes |
+|---|---|---|
+| Problems reported | 50 | 32 |
+| Wrong, or not provable from what we saw | about a third | 0 found |
+| Confirmed in the page as sent | not counted | 28 |
+| Could not be checked that way (size, width, broken image) | not counted | 4 |
+
+Fixed, each with a test: unknown kinds of business markup such as `AutoRepair` were ignored; a visible phone number was no next step; hidden forms, review widgets and profiles were called missing; an almost empty page led to many "missing" claims; services named only in a heading were overlooked; log books counted as bookings.
+
+**This is not an accuracy rate.** The second round used the same 15 websites that the fixes were made for, and the comparison was made by a program and its author, not by an independent person. New websites will show new mistakes. Step 3 stays open until a person has marked the findings on websites that were not used here.
+
 Known weaknesses:
 
-- These are large companies. Small local businesses, the real target, are untested.
+- The first seven websites above belong to large companies.
 - 3 of 10 reachable websites refused us. Some block data centres, so the share can differ on other hosting.
 - Speed varied between runs, for example 4.4 and 5.4 seconds on Ultra Tune, and pages that build themselves late can give a different answer on another visit.
-- Service matching was tested with local websites only, because the live run has no services list.
+- Service matching was tried on real findings with five sample services only.
