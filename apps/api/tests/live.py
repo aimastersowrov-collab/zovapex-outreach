@@ -6,10 +6,10 @@ Not part of the test suite: it needs the internet, and other people's websites c
 disposable test database. Fails when a report breaks a promise, never because of what it says.
 """
 
-import html
 import os
 import re
 import sys
+from html.parser import HTMLParser
 from unittest import mock
 
 VISITOR = os.environ["ZOVAPEX_VISITOR_URL"]
@@ -68,11 +68,44 @@ def show(url: str, report: dict) -> None:  # type: ignore[type-arg]
         assert report["pages"][0]["has_phone_image"] and report["pages"][0]["has_desktop_image"]
 
 
+class Source(HTMLParser):
+    """The page as sent, before any script ran."""
+
+    def __init__(self, page: httpx2.Response) -> None:
+        super().__init__()
+        self.title, self.inside = "", ""
+        self.headings: list[str] = []
+        self.meta: dict[str, str] = {}
+        self.feed(page.text)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = dict(attrs)
+        if tag == "meta" and values.get("name"):
+            self.meta[str(values["name"]).lower()] = values.get("content") or ""
+        if tag in ("title", "h1"):
+            self.inside = tag
+            if tag == "h1":
+                self.headings.append("")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == self.inside:
+            self.inside = ""
+
+    def handle_data(self, data: str) -> None:
+        if self.inside == "h1":
+            self.headings[-1] += data.strip()
+        elif self.inside == "title" and len(self.title) < 500:
+            self.title += data
+
+
 def compare(report: dict) -> None:  # type: ignore[type-arg]
-    """Ask the website again without our browser, so the report is not only judged by itself."""
+    """Ask the website again without our browser, so the report is not only judged by itself.
+
+    The page as sent can differ from the finished one, so differences are shown, not judged.
+    """
     if report["status"] != "complete":
         return
-    found = {f["code"]: f for f in report["findings"]}
+    found = {f["code"]: f for f in report["findings"] if f["outcome"] == "problem"}
     agent = {"User-Agent": "ZovapexBot/1.0 (test run)"}
     with httpx2.Client(headers=agent, timeout=20, follow_redirects=True) as http:
 
@@ -83,23 +116,23 @@ def compare(report: dict) -> None:  # type: ignore[type-arg]
                 print(f"  second look: {type(error).__name__} for {url[:120]}")
                 return None
 
-        for evidence in found["broken_links"]["evidence"]:
+        for evidence in found.get("broken_links", {"evidence": []})["evidence"]:
             for url in re.findall(r"goes to (\S+),", evidence["observed"])[:3]:
                 if again := ask(url):
                     print(f"  second look: {again.status_code} for {url[:120]}")
-        page = ask(report["final_url"])
-    if page is None or page.status_code != 200:
-        print(f"  second look: not possible ({page.status_code if page else 'no answer'})")
+        for evidence in found.get("headings", {"evidence": []})["evidence"]:
+            if page := ask(evidence["url"]):
+                headings = Source(page).headings
+                print(f"  second look: main headings {headings} on {evidence['url'][:120]}")
+        home = ask(report["final_url"])
+    if home is None or home.status_code != 200:
+        print(f"  second look: not possible ({home.status_code if home else 'no answer'})")
         return
-    # The raw page can differ from the finished one, so differences are shown, not judged.
-    source = page.text.lower()
-    title = re.search(r"<title[^>]*>(.*?)</title>", page.text, re.DOTALL | re.IGNORECASE)
-    raw_title = " ".join(html.unescape(title[1]).split()) if title else None
-    print(
-        f"  second look: title {'matches' if raw_title == report['site']['title'] else raw_title}"
-    )
-    print(f"  second look: viewport setting {'name="viewport"' in source}", end="")
-    print(f", description {'name="description"' in source}, noindex {'noindex' in source}")
+    source = Source(home)
+    title = " ".join(source.title.split())
+    print("  second look: title", "matches" if title == report["site"]["title"] else title)
+    for name in ("viewport", "description", "robots"):
+        print(f"  second look: {name} {source.meta.get(name)}"[:200])
 
 
 if __name__ == "__main__":

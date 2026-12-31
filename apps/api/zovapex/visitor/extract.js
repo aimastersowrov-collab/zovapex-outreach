@@ -65,15 +65,18 @@
     robots: meta("robots") === null ? null : clip(meta("robots")),
     language: clip(root.lang, 35) || null,
     has_viewport: /width\s*=/i.test(meta("viewport") ?? ""),
-    headings: all("h1,h2,h3,h4,h5,h6", 300)
+    headings: [...all("h1", 20), ...all("h2,h3,h4,h5,h6", 280)]
       .filter((h) => top(h) !== null && label(h))
       .slice(0, 60)
       .map((h) => ({ level: Number(h.tagName[1]), text: label(h) })),
+    hidden_main_heading: all("h1", 20).some((h) => top(h) === null && Boolean(clip(h.textContent) || h.querySelector("img[alt]")?.alt)),
     links,
     buttons: all('button,input[type="submit"],input[type="button"],[role="button"]', 100).map((b) => ({ url: "", text: label(b), top: top(b) })),
     forms: all("form", 20).map((form) => ({
       fields: Array.from(form.querySelectorAll("input,textarea,select"))
         .filter((f) => top(f) !== null && !["hidden", "submit", "button", "image", "reset"].includes(f.type))
+        // A group of choices is one question, however many choices it has.
+        .filter((f, i, list) => !/^(radio|checkbox)$/.test(f.type) || !f.name || list.findIndex((o) => o.name === f.name) === i)
         .slice(0, 100)
         .map((f) => clip(f.tagName === "INPUT" ? f.type : f.tagName.toLowerCase(), 30)),
       top: top(form),

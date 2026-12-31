@@ -55,6 +55,8 @@ class Facts(BaseModel):
     language: Line | None
     has_viewport: bool
     headings: list[Heading] = Field(max_length=60)
+    # There is a main heading (H1), but not one a phone shows. Search engines can still read it.
+    hidden_main_heading: bool = False
     links: list[Link] = Field(max_length=400)
     buttons: list[Link] = Field(max_length=100)
     forms: list[Form] = Field(max_length=20)

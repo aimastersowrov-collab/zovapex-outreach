@@ -31,7 +31,9 @@ def _good(name: str) -> str:
         '</a> <a href="https://www.facebook.com/harbourplumbingtest">Facebook</a>'
         f'<img src="/pixel.png" alt="A van">{FILLER}<p>© 2026 Harbour Plumbing</p>'
         + (
-            '<form><input type="text"><input type="email"><textarea></textarea></form>'
+            '<form><input type="text"><input type="email"><textarea></textarea>'
+            '<input type="radio" name="size" value="1"><input type="radio" name="size" value="2">'
+            "</form>"
             if name == "Contact"
             else ""
         ),
@@ -69,7 +71,7 @@ SITES: dict[str, dict[str, Answer]] = {
                 head=PHONE + '<meta name="robots" content="noindex, follow">',
             ),
         ),
-        "/about": (200, "text/html", html("Home", f"<h1>About</h1>{FILLER}")),
+        "/about": (200, "text/html", html("Home", f"<h1 style='display:none'>About</h1>{FILLER}")),
     },
     "old.test": {"/": (200, "text/html", html("Old Shop", f"<h1>Old Shop</h1>{FILLER}", lang=""))},
     "blocked.test": {"/": (403, "text/html", "no")},

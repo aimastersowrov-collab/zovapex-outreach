@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
 
-from zovapex.modules.research.languages import Words, says, words_for
+from zovapex.modules.research.languages import ACCOUNT, Words, says, words_for
 from zovapex.modules.research.pages import key, kind_of
 from zovapex.visitor.contract import Facts, LinkOut, Timing
 
@@ -529,10 +529,15 @@ def _descriptions(site: Site) -> Outcome:
     "content",
 )
 def _headings(site: Site) -> Outcome:
-    mains = {p.url: [h.text for h in p.facts.headings if h.level == 1] for p in site.pages}
+    all_mains = {p.url: [h.text for h in p.facts.headings if h.level == 1] for p in site.pages}
+    hidden = {p.url for p in site.pages if p.facts.hidden_main_heading}
+    # A hidden one is there for search engines, so its page is neither good nor bad.
+    mains = {url: texts for url, texts in all_mains.items() if texts or url not in hidden}
+    if not mains:
+        return NotTested("There is a main heading, but a phone does not show it.")
     bad = [url for url, texts in mains.items() if not texts]
     if bad:
-        evidence = [Evidence(url, "No visible main heading (H1).") for url in bad]
+        evidence = [Evidence(url, "No main heading (H1).") for url in bad]
         return Found(
             f"{_count(len(bad), 'page')} without a main heading",
             evidence,
@@ -812,7 +817,14 @@ def _first_screen(site: Site) -> Outcome:
         for x in [*facts.links, *facts.buttons]
         if x.top is not None and x.top < FIRST_SCREEN and x.text
     ]
-    action = next((x for x in visible if len(x.text) < 60 and says(words.action, x.text)), None)
+    action = next(
+        (
+            x
+            for x in visible
+            if len(x.text) < 60 and says(words.action, x.text) and not says(ACCOUNT, x.text)
+        ),
+        None,
+    )
     if action:
         return Passed(
             "The first screen offers a clear next step",
@@ -1021,6 +1033,10 @@ def _social(site: Site) -> Outcome:
     )
 
 
+# Copyright of the map on a page, not of the website.
+MAP_NOTICE = re.compile(r"map data|google|openstreetmap|mapbox|leaflet|tomtom", re.IGNORECASE)
+
+
 @check(
     "copyright_year",
     "Signs of being up to date",
@@ -1037,7 +1053,7 @@ def _copyright(site: Site) -> Outcome:
     years: dict[str, tuple[int, str]] = {}
     for page in site.pages:
         for line in page.facts.text.split("\n"):
-            if re.search(r"©|\(c\)|copyright", line, re.IGNORECASE):
+            if re.search(r"©|\(c\)|copyright", line, re.IGNORECASE) and not MAP_NOTICE.search(line):
                 stated = [int(y) for y in re.findall(r"\b(?:19|20)\d\d\b", line)]
                 if stated and page.url not in years:
                     years[page.url] = (max(stated), line.strip()[:120])

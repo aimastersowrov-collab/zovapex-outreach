@@ -18,7 +18,7 @@ from zovapex.core.config import get_settings
 from zovapex.core.db import session_scope, set_context
 from zovapex.models import ResearchFinding
 from zovapex.modules.jobs import service
-from zovapex.modules.research import checks, job, provider
+from zovapex.modules.research import checks, job, languages, pages, provider
 from zovapex.modules.research.checks import Found, NotTested, Passed, SeenPage, Site
 from zovapex.modules.research.provider import BrowserVisitor, VisitorUnavailable
 from zovapex.visitor import app as visitor
@@ -349,6 +349,30 @@ def test_judgements_at_their_limits() -> None:
     assert isinstance(outcome("copyright_year", text="© 2019-2025 Shop"), Passed)
     assert isinstance(outcome("copyright_year", text="© 2024"), Found)
     assert isinstance(outcome("copyright_year", text="Since 1999"), NotTested)
+    assert isinstance(outcome("copyright_year", text="Map data ©2026 Google"), NotTested)
+    assert isinstance(outcome("copyright_year", text="Map data ©2026 Google\n© 2019 Shop"), Found)
+
+
+def test_an_account_button_is_no_next_step() -> None:
+    def shown(text: str) -> checks.Outcome:
+        link = Link(url="https://a.example/x", text=text, top=100)
+        return outcome("first_screen_action", links=[link])
+
+    assert isinstance(shown("Sign In or Sign Up"), Found)
+    assert isinstance(shown("Sign up for a class"), Passed)
+
+
+def test_contact_lenses_are_no_contact_page() -> None:
+    german = languages.LANGUAGES["de"]
+    lenses = Link(url="https://a.example/kontaktlinsen/", text="Kontaktlinsen", top=1)
+    contact = Link(url="https://a.example/kontakt/", text="Kontakt", top=1)
+    assert pages.kind_of(lenses, german) is None
+    assert pages.kind_of(contact, german) == "contact"
+
+
+def test_a_hidden_main_heading_is_not_called_missing() -> None:
+    assert isinstance(outcome("headings", headings=[]), Found)
+    assert isinstance(outcome("headings", headings=[], hidden_main_heading=True), NotTested)
 
 
 def test_wording_is_only_judged_in_known_languages() -> None:

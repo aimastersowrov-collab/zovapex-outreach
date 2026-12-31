@@ -35,10 +35,10 @@ LANGUAGES = {
         r"|sign up|join|donate",
     ),
     "de": Words(
-        contact=r"kontakt|anfrage", booking=r"termin|buchen|reservier",
+        contact=r"kontakt(?!linse)|anfrage", booking=r"termin|buchen|reservier",
         services=r"leistungen|angebot|produkte|speisekarte", about=r"über uns|ueber-uns|team",
         pricing=r"preise|kosten", reviews=r"bewertungen|kundenstimmen|referenzen",
-        action=r"kontakt|anrufen|termin|buchen|anfrage|angebot|bestellen|reservier|kaufen",
+        action=r"kontakt(?!linse)|anrufen|termin|buchen|anfrage|angebot|bestellen|reservier|kaufen",
     ),
     "fr": Words(
         contact=r"contact|nous trouver", booking=r"rendez-vous|réserv|reserv",
@@ -65,6 +65,10 @@ LANGUAGES = {
         action=r"contact|bel |afspraak|reserv|boek|offerte|bestel|koop|aanvra",
     ),
 }  # fmt: skip
+
+
+# Buttons for existing customers. "Sign in or sign up" is no way to reach the business.
+ACCOUNT = r"sign in|log ?in|my account|anmelden|einloggen|connexion|acceder|accedi|inloggen"
 
 
 def words_for(language: str | None) -> Words | None:

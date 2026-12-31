@@ -155,7 +155,7 @@ def test_a_page_is_measured(websites: Websites) -> None:
     assert (facts.language, facts.has_viewport, facts.has_phone_link) == ("en-AU", True, True)
     assert [(h.level, h.text) for h in facts.headings] == [(1, "Contact")]
     assert facts.structured_types == ["Plumber"]
-    assert facts.forms[0].fields == ["text", "email", "textarea"]
+    assert facts.forms[0].fields == ["text", "email", "textarea", "radio"]
     assert facts.content_width == facts.screen_width == 390
     assert (facts.image_count, facts.images_without_alt, facts.broken_images) == (1, 0, [])
     assert timing.finished and timing.largest_paint_ms and timing.received_bytes > 1000
@@ -203,6 +203,14 @@ def test_a_hostile_page_cannot_reach_inside(
     assert page.facts
     assert {"127.0.0.1", "metadata.test"} <= set(asked), "the page must have tried"
     assert not [path for _, path, _ in websites.seen if "secret" in path]
+
+
+def test_a_hidden_main_heading_is_noticed(websites: Websites) -> None:
+    hidden = visit(websites, "http://flawed.test/about").facts
+    missing = visit(websites, "http://flawed.test/").facts
+    assert hidden and missing
+    assert (hidden.headings, hidden.hidden_main_heading) == ([], True)
+    assert (missing.headings, missing.hidden_main_heading) == ([], False)
 
 
 def test_links_are_checked_within_the_rules(websites: Websites) -> None:
