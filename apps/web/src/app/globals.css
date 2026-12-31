@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+/* Design tokens. Components use these names only, never raw colours. */
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-canvas: #f6f7f5;
+  --color-surface: #ffffff;
+  --color-sunken: #eff1ed;
+  --color-line: #dfe3dc;
+  --color-line-strong: #c3cac0;
+  --color-ink: #17201b;
+  --color-body: #3b4640;
+  --color-muted: #5f6b64;
+  --color-accent: #0e5c46;
+  --color-accent-strong: #0a4635;
+  --color-accent-soft: #e2efe9;
+  /* The product's signature: evidence is always marked like this, and nothing else is. */
+  --color-evidence: #ffeb99;
+  --color-danger: #a92f24;
+  --color-danger-soft: #fbeae8;
+  --color-warning: #7a5200;
+  --color-warning-soft: #fcf1d8;
+
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --radius-control: 7px;
+  --radius-panel: 10px;
+  --shadow-raised: 0 1px 2px rgb(23 32 27 / 0.06);
+  --shadow-overlay: 0 20px 48px -12px rgb(23 32 27 / 0.28);
+}
+
+@layer base {
+  html {
+    background: var(--color-canvas);
+    color: var(--color-body);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    color: var(--color-ink);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  button:not(:disabled),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(23 32 27 / 0.4);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

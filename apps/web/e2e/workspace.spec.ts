@@ -1,0 +1,172 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { Mailbox } from "./mailbox";
+
+const PASSWORD = "correct horse battery";
+const mailbox = new Mailbox();
+const problems: string[] = [];
+
+test.beforeAll(() => mailbox.open());
+test.afterAll(() => mailbox.close());
+
+test.beforeEach(({ page }) => {
+  problems.length = 0;
+  watch(page);
+});
+test.afterEach(() => expect(problems).toEqual([]));
+
+/** Fails the test on script errors, including anything the content security policy blocks. */
+function watch(page: Page) {
+  page.on("pageerror", (error) => problems.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && !message.text().startsWith("Failed to load resource")) {
+      problems.push(message.text());
+    }
+  });
+}
+
+async function register(page: Page, name: string, workspace: string) {
+  const email = `${name.toLowerCase()}-${Date.now()}@example.com`;
+  await page.goto("/register");
+  await page.getByLabel("Your name").fill(name);
+  await page.getByLabel("Work email").fill(email);
+  await page.getByLabel("Workspace name").fill(workspace);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: workspace, exact: true })).toBeVisible();
+  return email;
+}
+
+async function verify(page: Page, email: string) {
+  await page.goto(await mailbox.link(email));
+  await page.getByRole("button", { name: "Verify email address" }).click();
+  await page.getByRole("link", { name: "Open dashboard" }).click();
+}
+
+test("set up a workspace and bring in a teammate", async ({ page, browser }) => {
+  const ana = await register(page, "Ana", "Ana Studio");
+  await expect(page.getByText("3 of 3 steps left")).toBeVisible();
+  await page.getByRole("link", { name: "Team" }).click();
+  await expect(page.getByRole("button", { name: "Invite" })).toBeDisabled();
+  await verify(page, ana);
+  await expect(page.getByText("2 of 3 steps left")).toBeVisible();
+
+  await page.getByRole("link", { name: "Add details" }).click();
+  await page.getByLabel("Country").selectOption("AU");
+  await page.getByLabel("Postal address").fill("1 Example St, Melbourne VIC 3000");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Changes saved.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Country")).toHaveValue("AU");
+
+  const cal = `cal-${Date.now()}@example.com`;
+  await page.getByRole("link", { name: "Team" }).click();
+  await page.getByRole("button", { name: "Invite" }).click();
+  await page.getByRole("dialog").getByLabel("Email").fill(cal);
+  await page.getByRole("dialog").getByLabel("Role").selectOption("viewer");
+  await page.getByRole("button", { name: "Send invitation" }).click();
+  await expect(page.getByText(`Invitation on its way to ${cal}.`)).toBeVisible();
+
+  const guest = await (await browser.newContext()).newPage();
+  watch(guest);
+  await guest.goto(await mailbox.link(cal));
+  await expect(guest.getByRole("heading", { name: "Join Ana Studio" })).toBeVisible();
+  await guest.getByLabel("Your name").fill("Cal");
+  await guest.getByLabel("Password").fill(PASSWORD);
+  await guest.getByRole("button", { name: "Create account and join" }).click();
+  await expect(guest.getByRole("heading", { level: 1, name: "Ana Studio", exact: true })).toBeVisible();
+  // A viewer sees no controls they cannot use, and pages explain why they are closed.
+  await expect(guest.getByRole("link", { name: "Activity log" })).toHaveCount(0);
+  await guest.goto("/activity");
+  await expect(guest.getByText("You do not have access to this page")).toBeVisible();
+  await guest.goto("/settings");
+  await expect(guest.getByLabel("Workspace name")).toBeDisabled();
+
+  await page.goto("/dashboard");
+  await expect(page.getByText("Everything is ready.")).toBeVisible();
+  await expect(page.getByText(`${cal} joined as viewer`)).toBeVisible();
+
+  await page.getByRole("link", { name: "Team" }).click();
+  await page.getByLabel("Role of Cal").selectOption("manager");
+  await expect(page.getByLabel("Role of Cal")).toHaveValue("manager");
+  await page.getByRole("listitem").filter({ hasText: cal }).getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByLabel("Role of Cal")).toHaveCount(0);
+  await guest.goto("/dashboard");
+  await expect(guest.getByRole("heading", { name: "Create a workspace" })).toBeVisible();
+});
+
+test("an existing user joins a second workspace and switches between them", async ({ page, browser }) => {
+  const bob = await register(page, "Bob", "Bob Ltd");
+  await verify(page, bob);
+  const other = await (await browser.newContext()).newPage();
+  const dee = await register(other, "Dee", "Dee Ltd");
+  await verify(other, dee);
+  await other.getByRole("link", { name: "Team" }).click();
+  await other.getByRole("button", { name: "Invite" }).click();
+  await other.getByRole("dialog").getByLabel("Email").fill(bob);
+  await other.getByRole("button", { name: "Send invitation" }).click();
+
+  const invitation = await mailbox.link(bob);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await page.goto(invitation);
+  await page.getByRole("link", { name: `Sign in as ${bob}` }).click();
+  await page.getByLabel("Email").fill(bob);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Accept invitation" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Dee Ltd", exact: true })).toBeVisible();
+  await page.getByLabel("Workspace").selectOption({ label: "Bob Ltd" });
+  await expect(page.getByRole("heading", { level: 1, name: "Bob Ltd", exact: true })).toBeVisible();
+});
+
+test("reset a forgotten password", async ({ page }) => {
+  const eve = await register(page, "Eve", "Eve Ltd");
+  await mailbox.link(eve);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("link", { name: "Forgot your password?" }).click();
+  // The sign-in page has an Email field too, so wait for the right page.
+  await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
+  await page.getByLabel("Email").fill(eve);
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  await expect(page.getByText("a reset link is on its way")).toBeVisible();
+  await page.goto(await mailbox.link(eve));
+  await page.getByLabel("New password").fill("a different passphrase");
+  await page.getByRole("button", { name: "Change password" }).click();
+  await page.getByRole("link", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await page.getByLabel("Email").fill(eve);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText("Email or password is incorrect.")).toBeVisible();
+  await page.getByLabel("Password").fill("a different passphrase");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Eve Ltd", exact: true })).toBeVisible();
+});
+
+test("private pages ask for sign-in and return to the same page", async ({ page }) => {
+  const email = await register(page, "Fay", "Fay Ltd");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.goto("/team");
+  await expect(page).toHaveURL("/login?next=%2Fteam");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Team", exact: true })).toBeVisible();
+});
+
+test("forms wait for the page to be ready, so nothing typed is lost", async ({ browser }) => {
+  const page = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
+  await page.goto("/forgot-password");
+  await expect(page.getByRole("button", { name: "Send reset link" })).toBeDisabled();
+});
+
+test("pages carry a strict content security policy", async ({ page }) => {
+  const response = await page.goto("/");
+  const policy = response!.headers()["content-security-policy"];
+  expect(policy).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic'/);
+  expect(policy).toContain("frame-ancestors 'none'");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+});
