@@ -17,5 +17,6 @@ RUN useradd --system --create-home --uid 10002 visitor
 WORKDIR /home/visitor
 USER visitor
 EXPOSE 8200
-# Run with --security-opt seccomp=infra/chromium-seccomp.json, which lets Chromium start its sandbox.
+# Run with --security-opt seccomp=infra/chromium-seccomp.json --cap-add SYS_CHROOT, or Chromium's
+# sandbox cannot start.
 CMD ["uvicorn", "zovapex.visitor.app:app", "--host", "0.0.0.0", "--port", "8200", "--no-access-log"]

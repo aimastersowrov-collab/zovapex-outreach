@@ -87,7 +87,7 @@ jobs:
       - run: docker build -t zovapex-visitor -f infra/visitor.Dockerfile .
       # Chromium must start with its sandbox on, as the image is meant to run.
       - run: >
-          docker run --rm --read-only --tmpfs /tmp --tmpfs /home/visitor:uid=10002 --cap-drop ALL
+          docker run --rm --read-only --tmpfs /tmp --tmpfs /home/visitor:uid=10002 --cap-drop ALL --cap-add SYS_CHROOT
           --security-opt seccomp=infra/chromium-seccomp.json zovapex-visitor python -c
           "from playwright.sync_api import sync_playwright as s;
           p = s().start(); print(p.chromium.launch(chromium_sandbox=True).version); p.stop()"

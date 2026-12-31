@@ -31,7 +31,7 @@ jobs:
       - run: docker build -q -f infra/visitor.Dockerfile -t zovapex-visitor .
       - run: >
           docker run -d --name visitor -p 8200:8200 --read-only --tmpfs /tmp --tmpfs /home/visitor:uid=10002
-          --security-opt seccomp=infra/chromium-seccomp.json --cap-drop ALL --memory 2g
+          --security-opt seccomp=infra/chromium-seccomp.json --cap-drop ALL --cap-add SYS_CHROOT --memory 2g
           -e ZOVAPEX_ENVIRONMENT=production -e ZOVAPEX_VISITOR_CONTACT_URL="https://github.com/$GITHUB_REPOSITORY/blob/main/docs/ROBOT.md"
           zovapex-visitor
       - run: uv sync --frozen

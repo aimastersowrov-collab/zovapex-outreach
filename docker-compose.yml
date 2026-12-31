@@ -79,6 +79,7 @@ services:
     read_only: true
     tmpfs: ["/tmp", "/home/visitor:uid=10002"]
     cap_drop: [ALL]
+    cap_add: [SYS_CHROOT] # Chromium's sandbox confines its processes with it
     security_opt: ["seccomp:infra/chromium-seccomp.json"]
     mem_limit: 2g
     restart: unless-stopped

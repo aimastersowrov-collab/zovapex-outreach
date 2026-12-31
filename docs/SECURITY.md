@@ -29,7 +29,7 @@ A separate service without database access, credentials or tenant data (`zovapex
 - `http` and `https` on ports 80 and 443 only; no credentials in addresses.
 - Everything Chromium asks for goes through a local filter that resolves the name, refuses any non-public address (private, loopback, link-local, metadata, CGNAT, and IPv4 inside IPv6), and connects to exactly the address it checked, so rebinding cannot switch it. Redirects and subrequests pass the same filter.
 - Limits on size, time, pages and redirects.
-- Chromium's own sandbox is on, and production refuses to start without it. The container is read-only, without capabilities, and on a network without the database.
+- Chromium's own sandbox is on, and production refuses to start without it. The container is read-only, without capabilities except `SYS_CHROOT`, which that sandbox needs, and on a network without the database.
 - Identifies itself honestly, obeys `robots.txt`, and does not evade blocks, logins or CAPTCHAs.
 - Answers are validated again by the worker. Page text is stored and shown as text only; links are limited to http and https.
 
