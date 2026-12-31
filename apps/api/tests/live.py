@@ -4,23 +4,41 @@
 
 Not part of the test suite: it needs the internet, and other people's websites change. It uses the
 disposable test database. Fails when a report breaks a promise, never because of what it says.
+
+With LIVE_OUTPUT set to a folder, the details go there instead of into the log: the reports,
+pictures, what the browser measured, and each page as sent.
 """
 
+import json
 import os
 import re
 import sys
+import time
 from html.parser import HTMLParser
+from pathlib import Path
 from unittest import mock
 
 VISITOR = os.environ["ZOVAPEX_VISITOR_URL"]
+OUTPUT = os.environ.get("LIVE_OUTPUT")
+# Invented services, to try the matching. The websites and findings are real.
+SERVICES = {
+    "Website redesign": ["Website looks outdated", "Website is hard to use on a phone"],
+    "Speed optimisation": ["Website loads slowly"],
+    "SEO": ["Not found on Google", "Missing page titles and descriptions"],
+    "Online booking setup": ["Customers cannot book online"],
+    "Bookkeeping": ["Messy accounts"],
+}
 
 import httpx2  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import select  # noqa: E402
 
 from tests import conftest  # noqa: E402 - sets the test configuration, without a visitor
 from tests.support import recreate_database  # noqa: E402
 from zovapex.core.config import get_settings  # noqa: E402
+from zovapex.core.db import session_scope, set_context  # noqa: E402
 from zovapex.main import app  # noqa: E402
+from zovapex.models import ResearchPage  # noqa: E402
 from zovapex.modules.research.checks import CHECKS  # noqa: E402
 from zovapex.worker import jobs, tasks  # noqa: E402
 
@@ -36,7 +54,10 @@ def main(urls: list[str]) -> None:
         body = {"email": "live@example.com", "full_name": "Live", "organization_name": "Live",
                 "password": conftest.PASSWORD}  # fmt: skip
         assert client.post("/v1/auth/register", json=body).status_code == 201
-        for url in urls:
+        for name, problems in SERVICES.items():
+            service = {"name": name, "description": f"{name} (test service)", "problems": problems}
+            assert client.post("/v1/services", json=service).status_code == 201
+        for number, url in enumerate(urls):
             lead = client.post("/v1/leads", json={"name": url, "website_url": url}).json()["id"]
             started = client.post("/v1/research", json={"lead_ids": [lead]})
             assert started.status_code == 201, started.text
@@ -45,8 +66,13 @@ def main(urls: list[str]) -> None:
             assert job["status"] == "succeeded", job["error"]
             summary = client.get(f"/v1/leads/{lead}/research").json()[0]
             report = client.get(f"/v1/research/{summary['id']}").json()
-            show(url, report)
-            compare(report)
+            check(report)
+            if OUTPUT:
+                print(f"website {number + 1} of {len(urls)}: {report['status']}")
+                save(Path(OUTPUT) / re.sub(r"\W+", "_", url), client, report)
+            else:
+                show(url, report)
+                compare(report)
 
 
 def show(url: str, report: dict) -> None:  # type: ignore[type-arg]
@@ -59,13 +85,48 @@ def show(url: str, report: dict) -> None:  # type: ignore[type-arg]
         for evidence in finding["evidence"][:3]:
             print(f"      {evidence['observed'][:200]} <{evidence['url'][:120]}>")
         if finding["outcome"] == "not_tested":
-            assert not finding["evidence"]
             print(f"      {finding['explanation']}")
+    for suggestion in report["suggestions"]:
+        print(f"  suggests {suggestion['service_name']}: {suggestion['reasons'][0]['text']}")
+
+
+def check(report: dict) -> None:  # type: ignore[type-arg]
+    for finding in report["findings"]:
+        if finding["outcome"] == "not_tested":
+            assert not finding["evidence"]
         else:
             assert finding["evidence"] and all(e["url"] for e in finding["evidence"])
     if report["status"] == "complete":
         assert len(report["findings"]) == len(CHECKS)
         assert report["pages"][0]["has_phone_image"] and report["pages"][0]["has_desktop_image"]
+
+
+def save(folder: Path, client: TestClient, report: dict) -> None:  # type: ignore[type-arg]
+    folder.mkdir(parents=True)
+    (folder / "report.json").write_text(json.dumps(report, indent=1))
+    with session_scope() as db:
+        set_context(db, organization_id=conftest.organization_id(client))
+        pages = db.scalars(
+            select(ResearchPage)
+            .where(ResearchPage.report_id == report["id"])
+            .order_by(ResearchPage.position)
+        )
+        records = [{"url": p.url, "kind": p.kind, "record": p.record} for p in pages]
+    (folder / "measured.json").write_text(json.dumps(records, indent=1))
+    agent = {"User-Agent": "ZovapexBot/1.0 (test run)"}
+    with httpx2.Client(headers=agent, timeout=20, follow_redirects=True) as http:
+        for n, page in enumerate(report["pages"]):
+            for screen in ("phone", "desktop"):
+                if page[f"has_{screen}_image"]:
+                    image = client.get(f"/v1/research/pages/{page['id']}/{screen}.jpg")
+                    (folder / f"{n}_{screen}.jpg").write_bytes(image.content)
+            if page["problem_message"]:
+                continue
+            time.sleep(2)
+            try:
+                (folder / f"{n}.html").write_bytes(http.get(page["url"]).content)
+            except httpx2.HTTPError as error:
+                (folder / f"{n}.error").write_text(type(error).__name__)
 
 
 class Source(HTMLParser):

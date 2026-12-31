@@ -8,6 +8,10 @@ on:
         description: Website addresses, separated by spaces
         required: true
         default: https://example.com
+      details_in_file:
+        description: Put the details in a file (any GitHub user can download it for a day) instead of this log
+        type: boolean
+        default: true
 
 permissions: { contents: read }
 
@@ -42,5 +46,9 @@ jobs:
         env:
           URLS: ${{ inputs.urls }}
           ZOVAPEX_VISITOR_URL: http://localhost:8200
+          LIVE_OUTPUT: ${{ inputs.details_in_file && '/tmp/results' || '' }}
+      - uses: actions/upload-artifact@v4
+        if: inputs.details_in_file
+        with: { name: results, path: /tmp/results, retention-days: 1 }
       - run: docker logs visitor
         if: failure()
