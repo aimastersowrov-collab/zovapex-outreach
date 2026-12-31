@@ -74,6 +74,18 @@ SITES: dict[str, dict[str, Answer]] = {
         "/about": (200, "text/html", html("Home", f"<h1 style='display:none'>About</h1>{FILLER}")),
     },
     "old.test": {"/": (200, "text/html", html("Old Shop", f"<h1>Old Shop</h1>{FILLER}", lang=""))},
+    "menu.test": {
+        "/": (
+            200,
+            "text/html",
+            html(
+                "Big Shop",
+                "<h1>Big Shop</h1>"
+                + "".join(f'<a href="/p{n}">Product {n}</a> ' * 2 for n in range(450))
+                + '<a href="https://www.instagram.com/bigshoptest">Instagram</a>',
+            ),
+        )
+    },
     "blocked.test": {"/": (403, "text/html", "no")},
     "busy.test": {"/": (429, "text/html", "slow down")},
     "challenge.test": {

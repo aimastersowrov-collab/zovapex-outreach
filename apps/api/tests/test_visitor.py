@@ -205,6 +205,13 @@ def test_a_hostile_page_cannot_reach_inside(
     assert not [path for _, path, _ in websites.seen if "secret" in path]
 
 
+def test_the_footer_of_a_page_with_a_huge_menu_is_read(websites: Websites) -> None:
+    facts = visit(websites, "http://menu.test/").facts
+    assert facts and facts.links_cut
+    assert len(facts.links) == 400
+    assert facts.links[-1].url == "https://www.instagram.com/bigshoptest"
+
+
 def test_a_hidden_main_heading_is_noticed(websites: Websites) -> None:
     hidden = visit(websites, "http://flawed.test/about").facts
     missing = visit(websites, "http://flawed.test/").facts

@@ -353,6 +353,24 @@ def test_judgements_at_their_limits() -> None:
     assert isinstance(outcome("copyright_year", text="Map data ©2026 Google\n© 2019 Shop"), Found)
 
 
+def test_a_missing_link_is_only_reported_when_all_links_were_read() -> None:
+    for code in ("services_page", "reviews", "social", "online_enquiry"):
+        assert isinstance(outcome(code), Found), code
+        assert isinstance(outcome(code, links_cut=True), NotTested), code
+
+
+def test_a_shop_needs_no_enquiry_form() -> None:
+    cart = Link(url="https://a.example/cart", text="Cart", top=1)
+    assert isinstance(outcome("online_enquiry", links=[cart]), NotTested)
+
+
+def test_account_pages_are_left_alone() -> None:
+    for path in ("account/register", "pages/create-account", "wishlist", "cart", "?action=logout"):
+        assert pages.AVOID.search(f"/{path}"), path
+    for path in ("accounting", "cartridges", "register-your-interest", "services/accounts"):
+        assert not pages.AVOID.search(f"/{path}"), path
+
+
 def test_an_account_button_is_no_next_step() -> None:
     def shown(text: str) -> checks.Outcome:
         link = Link(url="https://a.example/x", text=text, top=100)

@@ -1,5 +1,6 @@
 """Chooses which pages of a website are worth a visit."""
 
+import re
 from collections.abc import Iterable
 from urllib.parse import unquote, urlsplit
 
@@ -14,7 +15,11 @@ _FILES = (
     ".xlsx", ".mp4", ".mp3", ".ics", ".xml", ".css", ".js",
 )  # fmt: skip
 # Visiting one of these could change something or needs an account.
-_AVOID = ("logout", "signout", "login", "signin", "wp-admin", "cart", "checkout", "add-to-cart")
+AVOID = re.compile(
+    r"/((log|sign)-?(in|out|up)|wp-admin|cart|checkout|((my|create)-)?account|register|wishlist)"
+    r"(?![\w-])|log-?out|sign-?out|add-to-cart",
+    re.IGNORECASE,
+)
 
 
 def host(url: str) -> str:
@@ -35,7 +40,7 @@ def internal(facts: Facts, page_url: str) -> list[Link]:
         path = parts.path.lower()
         if host(link.url) != host(page_url) or key(link.url) == key(page_url):
             continue
-        if path.endswith(_FILES) or any(w in f"{path}?{parts.query.lower()}" for w in _AVOID):
+        if path.endswith(_FILES) or AVOID.search(f"{path}?{parts.query}"):
             continue
         known = found.get(key(link.url))
         if known is None or (not known.text and link.text):

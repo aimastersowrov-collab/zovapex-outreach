@@ -10,9 +10,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
+from urllib.parse import urlsplit
 
 from zovapex.modules.research.languages import ACCOUNT, Words, says, words_for
-from zovapex.modules.research.pages import key, kind_of
+from zovapex.modules.research.pages import AVOID, key, kind_of
 from zovapex.visitor.contract import Facts, LinkOut, Timing
 
 Category = Literal["speed", "mobile", "links", "seo", "usability", "security", "enquiries"]
@@ -119,6 +120,7 @@ class Result:
 CHECKS: list[Check] = []
 
 MEASURED = "Read directly from the page."
+TOO_MANY_LINKS = "A page has more links than we read, so this one may exist."
 NO_WORDS = "The website does not say it is in a language whose wording we know."
 
 
@@ -732,6 +734,8 @@ def _contact(site: Site) -> Outcome:
 
 def _enquiry_form(page: SeenPage) -> bool:
     """A form with a field for a message or contact details, unlike a search box or a login."""
+    if AVOID.search(urlsplit(page.url).path):
+        return False
     return any(
         "password" not in form.fields
         and (
@@ -743,6 +747,7 @@ def _enquiry_form(page: SeenPage) -> bool:
     )
 
 
+CART = re.compile(r"/(cart|checkout|basket|warenkorb|panier|carrito|carrello|winkelwagen)\b", re.I)
 _BOOKING_HOSTS = re.compile(
     r"calendly|acuityscheduling|squareup|fresha|setmore|simplybook|timely|cliniko|hotdoc"
     r"|healthengine|opentable|resdiary|sevenrooms|nookal|gettimely|mindbody|booksy|typeform"
@@ -785,6 +790,10 @@ def _online_enquiry(site: Site) -> Outcome:
             found.append(Evidence(page.url, f"Has a “{link.text}” button or link."))
     if found:
         return Passed("Visitors can enquire or book online", found, 80, MEASURED)
+    if any(CART.search(urlsplit(x.url).path) for p in site.pages for x in p.facts.links):
+        return NotTested("The website is an online shop, where visitors buy instead of enquiring.")
+    if any(p.facts.links_cut for p in site.pages):
+        return NotTested(TOO_MANY_LINKS)
     return Found(
         "No online enquiry form or booking found",
         _everywhere(site, "No enquiry form, booking link or booking tool."),
@@ -935,6 +944,8 @@ def _services_page(site: Site) -> Outcome:
                     70,
                     MEASURED,
                 )
+    if any(p.facts.links_cut for p in site.pages):
+        return NotTested(TOO_MANY_LINKS)
     return Found(
         "No page about services or products found",
         _everywhere(site, "No link that names services, products or similar."),
@@ -971,6 +982,8 @@ def _reviews(site: Site) -> Outcome:
                 75,
                 MEASURED,
             )
+    if any(p.facts.links_cut for p in site.pages):
+        return NotTested(TOO_MANY_LINKS)
     return Found(
         "No reviews or testimonials found",
         _everywhere(site, "No heading or link about reviews, testimonials or case studies."),
@@ -1025,6 +1038,8 @@ def _social(site: Site) -> Outcome:
             95,
             MEASURED,
         )
+    if any(p.facts.links_cut for p in site.pages):
+        return NotTested(TOO_MANY_LINKS)
     return Found(
         "No social profile is linked from the website",
         _everywhere(site, "No link to a social profile."),

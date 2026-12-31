@@ -58,6 +58,8 @@ class Facts(BaseModel):
     # There is a main heading (H1), but not one a phone shows. Search engines can still read it.
     hidden_main_heading: bool = False
     links: list[Link] = Field(max_length=400)
+    # The page has more links than these, so a link that is not here may still exist.
+    links_cut: bool = False
     buttons: list[Link] = Field(max_length=100)
     forms: list[Form] = Field(max_length=20)
     frame_hosts: list[Line] = Field(max_length=30)

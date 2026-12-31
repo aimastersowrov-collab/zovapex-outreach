@@ -3,11 +3,12 @@
 () => {
   const clip = (value, limit = 300) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, limit);
   const all = (selector, limit) => Array.from(document.querySelectorAll(selector)).slice(0, limit);
+  const root = document.documentElement;
   const top = (element) => {
     const box = element.getBoundingClientRect();
     const style = getComputedStyle(element);
     if (box.width < 1 || box.height < 1 || style.visibility === "hidden" || style.opacity === "0") return null;
-    if (box.right <= 0) return null;
+    if (box.right <= 0 || box.left >= Math.max(innerWidth, root.scrollWidth)) return null;
     return Math.round(box.top + scrollY);
   };
   const meta = (name) => {
@@ -16,15 +17,23 @@
   };
   const label = (e) => clip(e.innerText || e.getAttribute("aria-label") || e.title || e.value || e.querySelector("img")?.alt);
 
-  const links = [];
+  let links = [];
+  const known = new Set();
   let hasPhone = false;
   let hasEmail = false;
   for (const a of all("a[href]", 3000)) {
     if (/^tel:/i.test(a.getAttribute("href"))) hasPhone = true;
     else if (/^mailto:/i.test(a.getAttribute("href"))) hasEmail = true;
-    else if (/^https?:$/.test(a.protocol) && links.length < 400 && a.href.length < 1500)
-      links.push({ url: a.href.split("#")[0], text: label(a), top: top(a) });
+    else if (/^https?:$/.test(a.protocol) && a.href.length < 1500) {
+      const link = { url: a.href.split("#")[0], text: label(a), top: top(a) };
+      const id = JSON.stringify([link.url, link.text, link.top === null]);
+      if (!known.has(id)) links.push(link);
+      known.add(id);
+    }
   }
+  // Of a huge menu the middle goes, because the top and the footer say most about a business.
+  const linksCut = links.length > 400;
+  if (linksCut) links = [...links.slice(0, 200), ...links.slice(-200)];
 
   const types = new Set();
   const collect = (value, depth) => {
@@ -56,7 +65,6 @@
     if (parseFloat(getComputedStyle(parent).fontSize) < 12) small += length;
   }
 
-  const root = document.documentElement;
   // Content that is wider but cannot be scrolled to does not bother anybody.
   const cut = [root, document.body].some((e) => e && /hidden|clip/.test(getComputedStyle(e).overflowX));
   return {
@@ -71,6 +79,7 @@
       .map((h) => ({ level: Number(h.tagName[1]), text: label(h) })),
     hidden_main_heading: all("h1", 20).some((h) => top(h) === null && Boolean(clip(h.textContent) || h.querySelector("img[alt]")?.alt)),
     links,
+    links_cut: linksCut,
     buttons: all('button,input[type="submit"],input[type="button"],[role="button"]', 100).map((b) => ({ url: "", text: label(b), top: top(b) })),
     forms: all("form", 20).map((form) => ({
       fields: Array.from(form.querySelectorAll("input,textarea,select"))
