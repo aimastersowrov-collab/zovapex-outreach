@@ -21,4 +21,4 @@ Each sprint ends with passing tests, updated docs, and approval before the next 
 - Two-factor authentication, email address change, and workspace deletion are not built.
 - Automated accessibility checks are not in CI yet.
 - ESLint 9 and TypeScript 6 are pinned because Next.js's lint preset does not support newer majors. ESLint 9 no longer receives updates; upgrade when the preset allows it.
-- CI is written but has not run, because the repository has no GitHub remote yet.
+- CI passes, but its GitHub Actions versions still target the deprecated Node.js 20 runtime and need updating.
