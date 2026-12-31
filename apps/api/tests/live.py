@@ -14,20 +14,19 @@ from unittest import mock
 
 VISITOR = os.environ["ZOVAPEX_VISITOR_URL"]
 
-from tests import conftest  # noqa: E402 - sets the test configuration
-
-os.environ["ZOVAPEX_VISITOR_URL"] = VISITOR
-
 import httpx2  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
+from tests import conftest  # noqa: E402 - sets the test configuration, without a visitor
 from tests.support import recreate_database  # noqa: E402
+from zovapex.core.config import get_settings  # noqa: E402
 from zovapex.main import app  # noqa: E402
 from zovapex.modules.research.checks import CHECKS  # noqa: E402
 from zovapex.worker import jobs, tasks  # noqa: E402
 
 
 def main(urls: list[str]) -> None:
+    get_settings().visitor_url = VISITOR
     recreate_database(conftest.DB_NAME)
     queue = conftest.Queue()
     enqueue = mock.patch.object(jobs.run_job, "apply_async", lambda args, **_: queue.append(args))
