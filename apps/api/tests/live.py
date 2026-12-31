@@ -17,6 +17,7 @@ import time
 from html.parser import HTMLParser
 from pathlib import Path
 from unittest import mock
+from urllib.parse import urljoin
 
 VISITOR = os.environ["ZOVAPEX_VISITOR_URL"]
 OUTPUT = os.environ.get("LIVE_OUTPUT")
@@ -159,6 +160,19 @@ class Source(HTMLParser):
             self.title += data
 
 
+SOCIAL = r"(?:facebook|instagram|linkedin|youtube|tiktok|pinterest|twitter|x)\.com/[\w.@/-]+"
+SIGNS = {
+    "phone links": r"href=.?tel:",
+    "email links": r"href=.?mailto:|/cdn-cgi/l/email-protection",
+    "form tags": r"<form",
+    "frames": r"<iframe[^>]*src=.?https?://([\w.-]+)",
+    "social": SOCIAL,
+    "structured": r'"@type"\s*:\s*"(\w+)"',
+    "words": r"[^<>]{0,25}\b(?:testimonial|review|book (?:now|online|an)|quote)\w*[^<>]{0,25}",
+    "years": r"(?:©|&copy;|copyright)[^<]{0,60}(?:<[^>]+>[^<]{0,20}){0,3}",
+}
+
+
 def compare(report: dict) -> None:  # type: ignore[type-arg]
     """Ask the website again without our browser, so the report is not only judged by itself.
 
@@ -166,34 +180,37 @@ def compare(report: dict) -> None:  # type: ignore[type-arg]
     """
     if report["status"] != "complete":
         return
-    found = {f["code"]: f for f in report["findings"] if f["outcome"] == "problem"}
+    broken = [f for f in report["findings"] if f["code"] == "broken_links"][0]
     agent = {"User-Agent": "ZovapexBot/1.0 (test run)"}
     with httpx2.Client(headers=agent, timeout=20, follow_redirects=True) as http:
 
         def ask(url: str) -> httpx2.Response | None:
+            time.sleep(2)
             try:
                 return http.get(url)
             except httpx2.HTTPError as error:
                 print(f"  second look: {type(error).__name__} for {url[:120]}")
                 return None
 
-        for evidence in found.get("broken_links", {"evidence": []})["evidence"]:
-            for url in re.findall(r"goes to (\S+),", evidence["observed"])[:3]:
-                if again := ask(url):
-                    print(f"  second look: {again.status_code} for {url[:120]}")
-        for evidence in found.get("headings", {"evidence": []})["evidence"]:
-            if page := ask(evidence["url"]):
-                headings = Source(page).headings
-                print(f"  second look: main headings {headings} on {evidence['url'][:120]}")
-        home = ask(report["final_url"])
-    if home is None or home.status_code != 200:
-        print(f"  second look: not possible ({home.status_code if home else 'no answer'})")
-        return
-    source = Source(home)
-    title = " ".join(source.title.split())
-    print("  second look: title", "matches" if title == report["site"]["title"] else title)
-    for name in ("viewport", "description", "robots"):
-        print(f"  second look: {name} {source.meta.get(name)}"[:200])
+        if broken["outcome"] == "problem":
+            for evidence in broken["evidence"]:
+                for url in re.findall(r"goes to (\S+),", evidence["observed"])[:3]:
+                    if again := ask(url):
+                        print(f"  second look: {again.status_code} for {url[:120]}")
+        if again := ask(urljoin(report["final_url"], "/sitemap.xml")):
+            print(f"  second look: {again.status_code} for sitemap.xml, {again.text[:60]!r}")
+        for page in report["pages"]:
+            if page["problem_message"] or not (sent := ask(page["url"])):
+                continue
+            source = Source(sent)
+            print(f"  second look: {sent.status_code} {page['url'][:120]}")
+            print(f"      title {' '.join(source.title.split())!r}, h1 {source.headings}")
+            for name in ("viewport", "description", "robots"):
+                print(f"      {name}: {source.meta.get(name)}"[:200])
+            for name, pattern in SIGNS.items():
+                matches = re.findall(pattern, sent.text, re.IGNORECASE)
+                shown = [" ".join(m.split())[:80] for m in dict.fromkeys(matches)][:6]
+                print(f"      {name}: {len(matches)} {shown}")
 
 
 if __name__ == "__main__":

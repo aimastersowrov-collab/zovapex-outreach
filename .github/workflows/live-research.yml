@@ -11,7 +11,7 @@ on:
       details_in_file:
         description: Put the details in a file (any GitHub user can download it for a day) instead of this log
         type: boolean
-        default: true
+        default: false
 
 permissions: { contents: read }
 
