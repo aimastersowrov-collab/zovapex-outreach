@@ -26,7 +26,7 @@ The Spam Act restricts supplying, acquiring and using **address-harvesting softw
 
 Default until counsel advises otherwise: for AU and CA leads, automatic address extraction is off. The product shows the contact page and a person records the address and its context.
 
-Implemented so far: the Foursquare loader never reads the dataset's `email` column, and CSV import does not import email columns and says so. Addresses arrive with provenance and consent records in Sprint 05.
+Implemented so far: website research removes email addresses from page text before anything leaves the visitor, in every country; screenshots may still show them. The Foursquare loader never reads the dataset's `email` column, and CSV import does not import email columns and says so. Addresses arrive with provenance and consent records in Sprint 05.
 
 ## In every message
 

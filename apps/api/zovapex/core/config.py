@@ -39,6 +39,16 @@ class Settings(BaseSettings):
     # key encrypts; the others can still decrypt, which is what makes rotation possible.
     credential_keys: str = ""
 
+    # Address of the website visitor service. Empty switches website research off.
+    visitor_url: str = ""
+
+    # Screenshots go to the bucket when one is named, otherwise to the folder. The API and the
+    # workers must see the same folder.
+    storage_folder: str = "storage"
+    storage_bucket: str = ""
+    storage_endpoint_url: str = ""
+    storage_region: str = ""
+
     sentry_dsn: str = ""
     otel_exporter_otlp_endpoint: str = ""
     log_level: str = "INFO"

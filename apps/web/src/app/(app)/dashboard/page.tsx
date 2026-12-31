@@ -79,7 +79,7 @@ function Content({ data }: { data: Overview }) {
         title="Set up your workspace"
         description={
           remaining === 0
-            ? "Everything is ready. Website research is the next part of Zovapex to arrive."
+            ? "Everything is ready. Open a lead to research its website."
             : `${remaining} of ${steps.length} steps left`
         }
       >

@@ -10,9 +10,12 @@ x-api: &api
     ZOVAPEX_MAIL_BACKEND: smtp
     ZOVAPEX_SMTP_HOST: mailpit
     ZOVAPEX_SMTP_PORT: "1025"
+    ZOVAPEX_VISITOR_URL: http://visitor:8200
+    ZOVAPEX_STORAGE_FOLDER: /storage
     ZOVAPEX_CREDENTIAL_KEYS: ${ZOVAPEX_CREDENTIAL_KEYS:-}
     ZOVAPEX_SENTRY_DSN: ${ZOVAPEX_SENTRY_DSN:-}
     ZOVAPEX_OTEL_EXPORTER_OTLP_ENDPOINT: ${ZOVAPEX_OTEL_EXPORTER_OTLP_ENDPOINT:-}
+  volumes: ["storage:/storage"]
   depends_on:
     migrate: { condition: service_completed_successfully }
     redis: { condition: service_healthy }
@@ -61,6 +64,25 @@ services:
     <<: *api
     command: celery -A zovapex.worker.app worker --concurrency 2
 
+  research-worker: # Has its own queue, so slow websites never hold up imports or email
+    <<: *api
+    command: celery -A zovapex.worker.app worker --concurrency 2 --queues research
+    networks: [default, visitor]
+
+  # Opens other people's websites. It gets no database, no keys and no way to the other services.
+  visitor:
+    build: { context: ., dockerfile: infra/visitor.Dockerfile }
+    networks: [visitor]
+    environment:
+      ZOVAPEX_ENVIRONMENT: development
+      ZOVAPEX_VISITOR_CONTACT_URL: ${ZOVAPEX_VISITOR_CONTACT_URL:-}
+    read_only: true
+    tmpfs: ["/tmp", "/home/visitor:uid=10002"]
+    cap_drop: [ALL]
+    security_opt: ["seccomp:infra/chromium-seccomp.json"]
+    mem_limit: 2g
+    restart: unless-stopped
+
   scheduler: # Run exactly one
     <<: *api
     command: celery -A zovapex.worker.app beat --schedule /tmp/celerybeat-schedule
@@ -72,5 +94,10 @@ services:
     ports: ["127.0.0.1:3000:3000"]
     depends_on: [api]
 
+networks:
+  default:
+  visitor:
+
 volumes:
+  storage:
   postgres:

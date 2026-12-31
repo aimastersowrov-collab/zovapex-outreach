@@ -143,5 +143,5 @@ def start(data: DiscoveryIn, tenant: Writer) -> JobOut:
         total=data.max_leads,
     )
     tenant.db.commit()
-    dispatch(tenant.organization_id, job.id)
+    dispatch(tenant.organization_id, job.id, job.kind)
     return JobOut.model_validate(job)

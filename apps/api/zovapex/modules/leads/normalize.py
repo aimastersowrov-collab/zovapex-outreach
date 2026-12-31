@@ -42,6 +42,21 @@ SHARED_HOSTS = frozenset(
         "etsy.com",
         "ebay.com",
         "amazon.com",
+        # Business directories and booking marketplaces, by country.
+        "yellowpages.com.au",
+        "truelocal.com.au",
+        "hotfrog.com.au",
+        "whitepages.com.au",
+        "localsearch.com.au",
+        "healthengine.com.au",
+        "hotdoc.com.au",
+        "yellowpages.com",
+        "bbb.org",
+        "yell.com",
+        "checkatrade.com",
+        "yellowpages.ca",
+        "yellow.co.nz",
+        "fresha.com",
     ]
 )
 _LEGAL_SUFFIXES = frozenset(

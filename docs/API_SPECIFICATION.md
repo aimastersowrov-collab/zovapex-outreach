@@ -63,9 +63,13 @@ The running API publishes its exact schema at `/openapi.json` and `/docs` (disab
 | GET | `/v1/jobs` | Any member |
 | GET | `/v1/jobs/{job_id}` | Any member |
 | POST | `/v1/jobs/{job_id}/{command}` | All except Viewer; `pause`, `resume` or `cancel` |
+| POST | `/v1/research` | All except Viewer; up to 25 leads, returns a job |
+| GET | `/v1/leads/{lead_id}/research` | Any member |
+| GET | `/v1/research/{report_id}` | Any member |
+| GET | `/v1/research/pages/{page_id}/{screen}.jpg` | Any member; `phone` or `desktop` |
 | GET | `/health/live` | Public |
 | GET | `/health/ready` | Public |
 
 ## Planned resource groups
 
-`research-reports`, `verifications`, `consent-records`, `suppressions`, `drafts`, `approvals`, `sending-accounts`, `campaigns`, `threads`, `analytics`, `integrations`, `billing`, and `/webhooks/{provider}` (signature-verified, no session). Long work returns a job, which is then read from `/v1/jobs`. Requests that start paid or irreversible work require an `Idempotency-Key`.
+`verifications`, `consent-records`, `suppressions`, `drafts`, `approvals`, `sending-accounts`, `campaigns`, `threads`, `analytics`, `integrations`, `billing`, and `/webhooks/{provider}` (signature-verified, no session). Long work returns a job, which is then read from `/v1/jobs`. Requests that start paid or irreversible work require an `Idempotency-Key`.

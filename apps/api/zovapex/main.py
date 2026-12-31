@@ -24,6 +24,7 @@ from zovapex.modules.jobs.routes import router as jobs_router
 from zovapex.modules.leads.routes import router as leads_router
 from zovapex.modules.organizations.routes import router as organizations_router
 from zovapex.modules.overview.routes import router as overview_router
+from zovapex.modules.research.routes import router as research_router
 from zovapex.modules.services.routes import router as services_router
 from zovapex.modules.team.routes import router as team_router
 
@@ -135,6 +136,7 @@ def create_app() -> FastAPI:
         leads_router,
         discovery_router,
         jobs_router,
+        research_router,
     ):
         v1.include_router(router)
     app.include_router(v1)

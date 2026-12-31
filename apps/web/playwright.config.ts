@@ -15,6 +15,19 @@ const backend = {
   ZOVAPEX_SMTP_HOST: "localhost",
   ZOVAPEX_SMTP_PORT: String(SMTP_PORT),
   ZOVAPEX_RATE_LIMIT_ENABLED: "false",
+  ZOVAPEX_VISITOR_URL: "http://localhost:8200",
+  ZOVAPEX_STORAGE_FOLDER: "../web/test-results/storage",
+};
+// Research runs for real, against small local websites with known faults (apps/api/tests/website.py).
+const visitor = {
+  UV_SYSTEM_CERTS: "1",
+  ZOVAPEX_ENVIRONMENT: "test",
+  // Off here because it needs a user and kernel settings that test machines often lack. The image
+  // check in CI runs with it on.
+  ZOVAPEX_VISITOR_SANDBOX: "false",
+  ZOVAPEX_VISITOR_TEST_HOSTS: ["flawed.test", "good.test", "blocked.test"]
+    .map((host) => `${host}=127.0.0.1:8300`)
+    .join(","),
 };
 
 export default defineConfig({
@@ -33,7 +46,18 @@ export default defineConfig({
       env: backend,
       url: "http://localhost:8100/health/ready",
     },
-    { command: "uv run celery -A zovapex.worker.app worker -c 1", cwd: "../api", env: backend },
+    {
+      command: "uv run celery -A zovapex.worker.app worker -c 2 -Q celery,research",
+      cwd: "../api",
+      env: backend,
+    },
+    { command: "uv run python -m tests.website 8300", cwd: "../api", port: 8300 },
+    {
+      command: "uv run uvicorn zovapex.visitor.app:app --port 8200",
+      cwd: "../api",
+      env: visitor,
+      url: "http://localhost:8200/health",
+    },
     {
       command: "pnpm start",
       env: { PORT: "3100", HOSTNAME: "localhost", API_INTERNAL_URL: "http://localhost:8100" },

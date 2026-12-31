@@ -8,6 +8,7 @@ import { useState, type FormEvent } from "react";
 
 import { ConfidenceBadge } from "@/components/confidence";
 import { LEAD_FIELDS, LeadForm } from "@/components/lead-form";
+import { Research } from "@/components/research";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { FormError, LoadError, Notice, PageHeader, Panel, Skeleton } from "@/components/ui/feedback";
@@ -65,6 +66,9 @@ function Content({ lead }: { lead: LeadDetail }) {
           )
         }
       />
+      <div className="mb-6">
+        <Research key={lead.domain} lead={lead} />
+      </div>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel title="Details">
           <div className="p-5" onChange={() => save.isSuccess && save.reset()}>

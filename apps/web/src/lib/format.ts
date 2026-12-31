@@ -1,4 +1,4 @@
-import type { AuditEntry, Job, JobStatus, LeadStatus, Role } from "./api";
+import type { AuditEntry, Job, JobStatus, LeadStatus, ResearchFinding, ResearchSummary, Role } from "./api";
 
 export const ROLES: { value: Role; label: string; description: string }[] = [
   { value: "owner", label: "Owner", description: "Everything, including other owners" },
@@ -56,12 +56,45 @@ export const JOB_STATUSES: Record<JobStatus, { label: string; tone: "success" | 
 };
 
 /** What a job has done so far, leaving out anything that did not happen. */
-export function describeJob({ result }: Job) {
+export function describeJob({ kind, result }: Job) {
+  if (kind === "website_research") {
+    const parts = [`${formatNumber(result.complete ?? 0)} researched`];
+    if (result.unreadable) parts.push(`${formatNumber(result.unreadable)} could not be read`);
+    if (result.skipped) parts.push(`${formatNumber(result.skipped)} deleted meanwhile`);
+    return parts.join(", ");
+  }
   const parts = [`${formatNumber(result.created ?? 0)} added`];
   if (result.duplicate) parts.push(`${formatNumber(result.duplicate)} already in your leads`);
   if (result.removed_before) parts.push(`${formatNumber(result.removed_before)} deleted earlier, so not added`);
   if (result.skipped) parts.push(`${formatNumber(result.skipped)} without a name`);
   return parts.join(", ");
+}
+
+export const REPORT_STATUSES: Record<
+  ResearchSummary["status"],
+  { label: string; tone: "success" | "warning" | "neutral" }
+> = {
+  collecting: { label: "Researching", tone: "neutral" },
+  paused: { label: "Paused", tone: "warning" },
+  complete: { label: "Complete", tone: "success" },
+  unreadable: { label: "Could not be read", tone: "warning" },
+  stopped: { label: "Stopped", tone: "neutral" },
+};
+
+export const FINDING_CATEGORIES: Record<ResearchFinding["category"], string> = {
+  speed: "Speed",
+  mobile: "Mobile",
+  links: "Links",
+  seo: "Search",
+  usability: "Usability",
+  security: "Security",
+  enquiries: "Enquiries",
+};
+
+/** "https://www.example.com/about/" as "example.com/about". */
+export function shortUrl(url: string) {
+  const short = url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
+  return short.length > 70 ? `${short.slice(0, 67)}…` : short;
 }
 
 const FIELD_NAMES: Record<string, string> = {

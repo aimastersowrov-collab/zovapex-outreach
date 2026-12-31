@@ -9,7 +9,7 @@ import { ConfidenceBadge } from "@/components/confidence";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Badge, FormError, LoadError, Panel, PermissionDenied, Skeleton } from "@/components/ui/feedback";
 import { SelectField, TextField } from "@/components/ui/field";
-import { api, type DiscoveryPreview, type DiscoveryProvider, type Job } from "@/lib/api";
+import { api, type DiscoveryPreview, type DiscoveryProvider, type Job, type Organization } from "@/lib/api";
 import { countryOptions } from "@/lib/countries";
 import { formatDay, formatNumber } from "@/lib/format";
 import { useCan, useSave } from "@/lib/hooks";
@@ -30,8 +30,12 @@ export default function DiscoverPage() {
     queryFn: () => api<DiscoveryProvider[]>("/discovery/providers"),
     enabled: allowed,
   });
+  const organization = useQuery({
+    queryKey: ["organization"],
+    queryFn: () => api<Organization>("/organizations/current"),
+  });
   if (!allowed) return <PermissionDenied need="Finding businesses is for people who work on leads." />;
-  if (providers.isPending || providers.isError) {
+  if (providers.isPending || providers.isError || organization.isPending) {
     return (
       <Panel>
         {providers.isError ? (
@@ -43,8 +47,15 @@ export default function DiscoverPage() {
     );
   }
   const provider = providers.data.find((item) => item.coverage.length > 0);
-  return provider ? <Finder provider={provider} /> : <NotLoaded />;
+  return provider ? <Finder provider={provider} home={organization.data?.country_code ?? null} /> : <NotLoaded />;
 }
+
+// Only hints for the form. Every loaded country can be searched, listed here or not.
+const EXAMPLES: Record<string, { locality: string; region: string }> = {
+  AU: { locality: "Parramatta", region: "NSW" },
+  US: { locality: "Austin", region: "TX" },
+  CA: { locality: "Toronto", region: "ON" },
+};
 
 function NotLoaded() {
   return (
@@ -61,8 +72,12 @@ function NotLoaded() {
   );
 }
 
-function Finder({ provider }: { provider: DiscoveryProvider }) {
-  const [country, setCountry] = useState(provider.coverage[0]!.country_code);
+/** `home` is the workspace's own country, the most likely place to look first. */
+function Finder({ provider, home }: { provider: DiscoveryProvider; home: string | null }) {
+  const [country, setCountry] = useState(
+    (provider.coverage.find((item) => item.country_code === home) ?? provider.coverage[0]!).country_code,
+  );
+  const example = EXAMPLES[country];
   const [search, setSearch] = useState<Search | null>(null);
   const coverage = provider.coverage.find((item) => item.country_code === country)!;
   const names = new Map(countryOptions().map((item) => [item.code, item.name]));
@@ -107,13 +122,20 @@ function Finder({ provider }: { provider: DiscoveryProvider }) {
                 </option>
               ))}
             </SelectField>
-            <TextField label="City" name="locality" maxLength={120} placeholder="Austin" error={general} />
+            <TextField
+              label="City or suburb"
+              name="locality"
+              maxLength={120}
+              placeholder={example?.locality}
+              hint="Must match the listing exactly. To cover a whole city with its suburbs, search by state."
+              error={general}
+            />
             <TextField
               label="State or region"
               name="region"
               maxLength={120}
-              placeholder="TX"
-              hint="Use the short form in the US, Canada, Australia and Brazil."
+              placeholder={example?.region}
+              hint={example ? `Use the short form, such as ${example.region}.` : undefined}
             />
           </div>
           <label className="flex items-center gap-2 text-sm">

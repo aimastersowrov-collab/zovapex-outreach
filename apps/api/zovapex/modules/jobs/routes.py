@@ -65,5 +65,5 @@ def control_job(
     job = service.control(tenant, job_id, command)
     tenant.db.commit()
     if command == "resume":
-        dispatch(tenant.organization_id, job.id)
+        dispatch(tenant.organization_id, job.id, job.kind)
     return JobOut.model_validate(job)

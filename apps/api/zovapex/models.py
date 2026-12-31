@@ -235,9 +235,107 @@ class LeadSource(IdMixin, Base):
     collected_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
 
 
+class ResearchReport(IdMixin, CreatedMixin, Base):
+    """One visit to a lead's website. A new visit makes a new report; old ones are kept."""
+
+    __tablename__ = "research_reports"
+    __table_args__ = (
+        CheckConstraint("status IN ('collecting', 'complete', 'unreadable')", name="status_valid"),
+        ForeignKeyConstraint(
+            ["organization_id", "lead_id"],
+            ["leads.organization_id", "leads.id"],
+            name="fk_research_reports_lead",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "job_id"],
+            ["automation_jobs.organization_id", "automation_jobs.id"],
+            name="fk_research_reports_job",
+        ),
+        UniqueConstraint("organization_id", "id"),
+        Index("ix_research_reports_org_lead", "organization_id", "lead_id", "created_at"),
+    )
+
+    organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"))
+    lead_id: Mapped[UUID]
+    job_id: Mapped[UUID]
+    requested_url: Mapped[str] = mapped_column(String(500))
+    status: Mapped[str] = mapped_column(String(20), server_default="collecting")
+    # Why the website could not be read.
+    problem_code: Mapped[str | None] = mapped_column(String(20))
+    problem_message: Mapped[str | None] = mapped_column(String(300))
+    # What the website says about itself, and how it was reached.
+    site: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    finished_at: Mapped[datetime | None]
+
+
+class ResearchPage(IdMixin, Base):
+    """One page as it was when we looked."""
+
+    __tablename__ = "research_pages"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "report_id"],
+            ["research_reports.organization_id", "research_reports.id"],
+            name="fk_research_pages_report",
+        ),
+        Index("ix_research_pages_org_report", "organization_id", "report_id", "position"),
+    )
+
+    organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"))
+    report_id: Mapped[UUID]
+    position: Mapped[int]
+    kind: Mapped[str] = mapped_column(String(20))
+    url: Mapped[str] = mapped_column(String(2000))
+    problem_code: Mapped[str | None] = mapped_column(String(20))
+    problem_message: Mapped[str | None] = mapped_column(String(300))
+    # The visitor's full answer without pictures. Every finding can be traced back to it.
+    record: Mapped[dict[str, Any]] = mapped_column(JSONB, deferred=True)
+    phone_image_key: Mapped[str | None] = mapped_column(String(200))
+    desktop_image_key: Mapped[str | None] = mapped_column(String(200))
+    visited_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+
+
+class ResearchFinding(IdMixin, Base):
+    """The outcome of one check. A check that could not be made says so and claims nothing."""
+
+    __tablename__ = "research_findings"
+    __table_args__ = (
+        CheckConstraint("outcome IN ('problem', 'passed', 'not_tested')", name="outcome_valid"),
+        CheckConstraint(
+            "outcome = 'not_tested' OR (jsonb_array_length(evidence) > 0 "
+            "AND confidence BETWEEN 1 AND 100)",
+            name="claims_have_evidence",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "report_id"],
+            ["research_reports.organization_id", "research_reports.id"],
+            name="fk_research_findings_report",
+        ),
+        UniqueConstraint("organization_id", "report_id", "code"),
+    )
+
+    organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"))
+    report_id: Mapped[UUID]
+    code: Mapped[str] = mapped_column(String(40))
+    category: Mapped[str] = mapped_column(String(20))
+    outcome: Mapped[str] = mapped_column(String(20))
+    title: Mapped[str] = mapped_column(String(200))
+    # For a problem why it matters, for a check that was not made why not.
+    explanation: Mapped[str] = mapped_column(String(600))
+    # 3 costs visitors or enquiries directly, 1 is housekeeping.
+    importance: Mapped[int]
+    confidence: Mapped[int | None]
+    confidence_reason: Mapped[str | None] = mapped_column(String(300))
+    # [{"url": exact page, "observed": what was seen there}]
+    evidence: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb")
+    )
+
+
 class AutomationJob(IdMixin, CreatedMixin, Base):
     __tablename__ = "automation_jobs"
     __table_args__ = (
+        UniqueConstraint("organization_id", "id"),
         CheckConstraint(
             "status IN ('queued', 'running', 'paused', 'succeeded', 'failed', 'cancelled')",
             name="status_valid",

@@ -16,7 +16,7 @@ export default function LeadsLayout({ children }: { children: ReactNode }) {
           { href: "/leads/import", label: "Import CSV" },
         ]
       : []),
-    { href: "/leads/jobs", label: "Imports and searches" },
+    { href: "/leads/jobs", label: "Jobs" },
   ];
   return (
     <>

@@ -23,7 +23,7 @@ export default function JobsPage() {
   const before = useRef(0);
   useEffect(() => {
     if (active < before.current) {
-      for (const key of ["leads", "overview", "audit-logs"]) void client.invalidateQueries({ queryKey: [key] });
+      for (const key of ["leads", "overview", "audit-logs", "research"]) void client.invalidateQueries({ queryKey: [key] });
     }
     before.current = active;
   }, [active, client]);
@@ -35,7 +35,7 @@ export default function JobsPage() {
       ) : jobs.isError ? (
         <LoadError error={jobs.error} onRetry={() => jobs.refetch()} />
       ) : jobs.data.length === 0 ? (
-        <p className="px-5 py-8 text-muted">Imports and searches you start appear here, with their progress and results.</p>
+        <p className="px-5 py-8 text-muted">Imports, searches and website research you start appear here, with their progress and results.</p>
       ) : (
         <ul className="divide-y divide-line">
           {jobs.data.map((job) => (
@@ -63,7 +63,9 @@ function JobRow({ job }: { job: Job }) {
   const progress =
     job.kind === "lead_import"
       ? `${formatNumber(job.done)} of ${formatNumber(job.total)} rows`
-      : `Up to ${formatNumber(job.total)} new leads`;
+      : job.kind === "website_research"
+        ? `${formatNumber(job.done)} of ${formatNumber(job.total)} ${job.total === 1 ? "website" : "websites"}`
+        : `Up to ${formatNumber(job.total)} new leads`;
   return (
     <li className="px-5 py-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

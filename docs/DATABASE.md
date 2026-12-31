@@ -31,6 +31,10 @@ erDiagram
   organizations ||--o{ leads : owns
   leads ||--|{ lead_sources : "found via"
   organizations ||--o{ automation_jobs : runs
+  leads ||--o{ research_reports : has
+  automation_jobs ||--o{ research_reports : produces
+  research_reports ||--o{ research_pages : visited
+  research_reports ||--o{ research_findings : concludes
   organizations ||--o{ integration_credentials : stores
 ```
 
@@ -48,6 +52,9 @@ erDiagram
 | `lead_sources` | Provider, reference, URL, source date, confidence with reasons, original record. Runtime role has only SELECT and INSERT |
 | `automation_jobs` | Position, counts and payload; payload removed when the job succeeds or is cancelled |
 | `integration_credentials` | AES-256-GCM ciphertext, nonce, key id, masked hint; unique per provider |
+| `research_reports` | One per website and request; status, reason when unreadable, how the website describes itself |
+| `research_pages` | Each visited page, its measurements and picture keys. Runtime role has only SELECT and INSERT |
+| `research_findings` | Outcome of each check; a claim without evidence and confidence is refused by a constraint. Runtime role has only SELECT and INSERT |
 | `places` | Shared directory from Foursquare Open Source Places; loaded by the operator as table owner |
 | `place_datasets` | Release date and size of each loaded country |
 
@@ -56,12 +63,8 @@ erDiagram
 ```mermaid
 erDiagram
   leads ||--o{ lead_contacts : has
-  leads ||--o{ website_pages : has
-  leads ||--o{ research_reports : has
-  research_reports ||--o{ research_evidence : cites
-  website_pages ||--o{ research_evidence : supports
   research_reports ||--o{ lead_problems : yields
-  research_evidence }o--o{ lead_problems : proves
+  research_findings }o--o{ lead_problems : proves
   services ||--o{ lead_problems : matches
   lead_contacts ||--o{ email_verifications : has
   lead_contacts ||--o{ consent_records : has
@@ -83,10 +86,7 @@ erDiagram
 | Table | Important constraints |
 |---|---|
 | `lead_contacts` | Unique `(org, lead, email_normalized)`; `recipient_type` (corporate, sole trader, unknown); address source URL |
-| `website_pages` | Content hash, fetch status; body in object storage |
-| `research_reports` | Versioned; model, prompt version, tokens, cost |
-| `research_evidence` | Exact quote or measurement, page id, URL, captured at. NOT NULL source |
-| `lead_problems` | Requires at least one evidence row; confidence, rank, matched service |
+| `lead_problems` | Requires at least one finding; confidence, rank, matched service |
 | `email_verifications` | Append-only; provider, raw status, mapped status, response, checked at |
 | `consent_records` | Append-only; legal basis, evidence, country, recorded by |
 | `email_drafts` | Immutable versions; `content_hash` |

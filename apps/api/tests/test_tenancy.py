@@ -24,6 +24,9 @@ from zovapex.models import (
     LeadSource,
     Membership,
     Organization,
+    ResearchFinding,
+    ResearchPage,
+    ResearchReport,
     Service,
 )
 
@@ -36,6 +39,9 @@ OWNED_MODELS = (
     LeadSource,
     AutomationJob,
     IntegrationCredential,
+    ResearchReport,
+    ResearchPage,
+    ResearchFinding,
 )
 TENANT_MODELS = (Organization, *OWNED_MODELS)
 # Read before a tenant is known; see docs/DATABASE.md.
@@ -67,6 +73,28 @@ def two_tenants(sign_up: SignUp) -> tuple[UUID, UUID]:
                     ciphertext=b"c",
                     hint="…",
                     created_by_user_id=UUID(me["user"]["id"]),
+                )
+            )
+            report = ResearchReport(
+                id=uuid4(),
+                organization_id=organization_id,
+                lead_id=db.scalars(select(Lead.id)).one(),
+                job_id=db.scalars(select(AutomationJob.id)).one(),
+                requested_url="https://a.example/",
+            )
+            db.add(report)
+            db.flush()
+            owner = {"organization_id": organization_id, "report_id": report.id}
+            db.add(ResearchPage(**owner, position=1, kind="home", url="x", record={}))
+            db.add(
+                ResearchFinding(
+                    **owner,
+                    code="x",
+                    category="seo",
+                    outcome="not_tested",
+                    title="x",
+                    explanation="x",
+                    importance=1,
                 )
             )
             db.commit()

@@ -3,13 +3,14 @@
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useDeferredValue, useState } from "react";
 
 import { LeadForm, type LeadInput } from "@/components/lead-form";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Badge, LoadError, Notice, Panel, Skeleton } from "@/components/ui/feedback";
-import { api, type Lead, type LeadStatus } from "@/lib/api";
+import { api, type Lead, type LeadStatus, type ResearchStarted } from "@/lib/api";
 import { LEAD_STATUSES, formatDate, leadStatusLabel } from "@/lib/format";
 import { useCan, useSave } from "@/lib/hooks";
 
@@ -168,6 +169,8 @@ function Empty({ canWrite }: { canWrite: boolean }) {
   );
 }
 
+const MAX_RESEARCH = 25;
+
 function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) {
   const change = useSave(
     async (status: LeadStatus) => {
@@ -177,6 +180,12 @@ function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) {
     },
     ["leads", "lead", "overview", "audit-logs"],
   );
+  const router = useRouter();
+  const research = useSave(
+    () => api<ResearchStarted>("/research", { method: "POST", body: { lead_ids: ids } }),
+    ["jobs", "audit-logs"],
+  );
+  const error = change.error ?? research.error;
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-line bg-accent-soft px-5 py-2.5 text-sm">
       <p className="mr-2 font-semibold text-accent-strong">{ids.length} selected</p>
@@ -190,10 +199,20 @@ function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) {
           Mark as {status.label.toLowerCase()}
         </Button>
       ))}
+      <Button
+        variant="secondary"
+        busy={research.isPending}
+        disabled={ids.length > MAX_RESEARCH}
+        title={ids.length > MAX_RESEARCH ? `Up to ${MAX_RESEARCH} at a time` : undefined}
+        onClick={() => research.mutate(undefined, { onSuccess: () => router.push("/leads/jobs") })}
+      >
+        Research websites
+      </Button>
       <Button variant="quiet" onClick={onDone}>
         Clear
       </Button>
-      {change.error && <Notice tone="danger">{change.error.message}</Notice>}
+      {ids.length > MAX_RESEARCH && <p className="text-muted">Research up to {MAX_RESEARCH} websites at a time.</p>}
+      {error && <Notice tone="danger">{error.message}</Notice>}
     </div>
   );
 }

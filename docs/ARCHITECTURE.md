@@ -10,14 +10,14 @@ flowchart LR
   A --> R[(Redis)]
   R --> Q[Celery workers]
   Q --> P
-  Q --> X[Research fetcher, isolated egress]
+  Q --> X[Website visitor, isolated]
   Q --> C[Claude API]
   Q --> V[Provider adapters]
   Q --> S[(S3-compatible storage)]
   H[Provider webhooks] --> A
 ```
 
-A modular monolith: one Python package, deployed as API, worker and scheduler processes. The research fetcher (Sprint 03) runs in its own container because it handles hostile input.
+A modular monolith: one Python package, deployed as API, worker and scheduler processes. The website visitor runs in its own container because it handles hostile input.
 
 ## Repository
 
@@ -41,7 +41,7 @@ infra/                  Dockerfiles, Postgres role bootstrap
 docker-compose.yml
 ```
 
-Later: `modules/{research,verification,compliance,drafts,sending,campaigns,inbox,analytics,billing}`, `ai/` and `providers/`.
+Also: `visitor/` (the isolated service) and `modules/research/`. Later: `modules/{verification,compliance,drafts,sending,campaigns,inbox,analytics,billing}`, `ai/` and `providers/`.
 
 ## Decisions
 
@@ -84,6 +84,20 @@ References: [Google Maps Platform Terms](https://cloud.google.com/maps-platform/
 - After 20 seconds a job goes to the back of the queue, so imports cannot hold up account email.
 - Every minute the scheduler re-queues active jobs that have not moved for 3 minutes. This also covers a queue outage when the job was created.
 - Uploaded file contents live in the job and are removed when it succeeds or is cancelled.
+
+- A step that waits for the outside world (`SlowStep`) first fetches without a transaction or lock, then stores in a locked one. If the job was paused, cancelled or moved meanwhile, the answer is discarded.
+- A job has one worker at a time. Only the sweeper hands a silent job to another.
+- Website research has its own queue, `research`, so slow websites do not hold up imports or email.
+
+## Website research
+
+`visitor` (measures) → `checks.py` (judges by fixed rules) → `matching.py` (compares with the user's services). No AI is used.
+
+- The visitor opens the home page and up to 5 more pages that matter most, such as contact and services, as a phone would, and tests up to 20 more internal links.
+- Every check always ends as a problem, as passed, or as not tested with a reason. Problems and passes need a page address, what was observed there, and a confidence from 1 to 100 with its reason. A database constraint refuses a claim without evidence.
+- A website that refuses, asks for a human, or forbids it in `robots.txt` gets a report that says so and no findings. Nothing is bypassed.
+- Another way of researching implements `Visitor` in `provider.py`. Another language is one entry in `languages.py`. Neither depends on a country.
+- Service suggestions are computed when a report is read, so changing the services takes effect at once.
 
 ## Lead de-duplication
 

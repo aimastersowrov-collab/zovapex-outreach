@@ -5,10 +5,12 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
   "alembic>=1.20,<2",
   "argon2-cffi>=25.1,<26",
+  "boto3>=1.45,<2",
   "celery>=5.7,<6",
   "cryptography>=46",
   "email-validator>=2.2",
   "fastapi>=0.170,<1",
+  "httpx2>=2.18,<3",
   "opentelemetry-exporter-otlp-proto-http>=1.46,<2",
   "opentelemetry-instrumentation-fastapi>=0.67b0",
   "opentelemetry-sdk>=1.46,<2",
@@ -27,11 +29,19 @@ dependencies = [
 directory = [
     "pyarrow>=27,<28",
 ]
+# The website visitor. The browser build belongs to this exact Playwright version, which matches
+# the one in apps/web.
+visitor = [
+    "playwright==1.63.0",
+    "protego>=0.7",
+]
 
 [dependency-groups]
 dev = [
-    "httpx2",
+    "moto[s3]>=5",
     "mypy>=2.5",
+    "playwright==1.63.0",
+    "protego>=0.7",
     "pyarrow>=27,<28",
     "pytest>=9.2",
     "ruff>=0.17",
@@ -66,5 +76,5 @@ packages = ["zovapex"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["celery.*", "pyarrow.*"]
+module = ["boto3.*", "botocore.*", "celery.*", "protego.*", "pyarrow.*"]
 ignore_missing_imports = true

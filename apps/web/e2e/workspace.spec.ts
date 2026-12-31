@@ -160,7 +160,7 @@ test("describe a service, import a list and find businesses", async ({ page }) =
   await page.getByRole("link", { name: "Import CSV" }).first().click();
   // "Café" in the encoding Windows spreadsheets use.
   const csv = Buffer.from(
-    "Company;Web;Town;Email\r\nCaf\xe9 Luna;luna.example;Austin;a@luna.example\r\n;x.example;;\r\nBright;p1.example;Austin;\r\n",
+    "Company;Web;Town;Email\r\nCaf\xe9 Luna;luna.example;Sydney;a@luna.example\r\n;x.example;;\r\nBright;p1.example;Sydney;\r\n",
     "latin1",
   );
   await page.getByLabel("CSV file").setInputFiles({ name: "list.csv", mimeType: "text/csv", buffer: csv });
@@ -177,7 +177,7 @@ test("describe a service, import a list and find businesses", async ({ page }) =
   await page.getByLabel("Type of business").fill("dentist");
   await page.getByRole("button", { name: "Search" }).click();
   await expect(page.getByText("Enter a city or a state.")).toBeVisible();
-  await page.getByLabel("City").fill("Austin");
+  await page.getByLabel("City or suburb").fill("Sydney");
   await page.getByRole("button", { name: "Search" }).click();
   await expect(page.getByRole("heading", { name: "2 businesses found" })).toBeVisible();
   await expect(page.getByText("In your leads")).toHaveCount(1);
@@ -220,6 +220,58 @@ test("describe a service, import a list and find businesses", async ({ page }) =
   await dialog.getByLabel("Website").fill("www.p2.example");
   await dialog.getByRole("button", { name: "Add lead" }).click();
   await expect(dialog.getByText("Old Dental is already in your leads.")).toBeVisible();
+});
+
+test("research a website and read the evidence", async ({ page }) => {
+  test.setTimeout(120_000);
+  await register(page, "Hana", "Hana Studio");
+  await page.goto("/services");
+  await page.getByRole("button", { name: "Add service" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Website redesign");
+  await dialog.getByLabel("What you do").fill("Fast websites for clinics");
+  await dialog.getByLabel("Problems it fixes").fill("Site is slow on phones");
+  await dialog.getByRole("button", { name: "Add service" }).click();
+  await expect(page.getByText("Fixes: Site is slow on phones")).toBeVisible();
+
+  await page.goto("/leads");
+  for (const [name, website] of [
+    ["Flawed Pty Ltd", "http://flawed.test"],
+    ["Blocked Pty Ltd", "http://blocked.test"],
+    ["No Website", ""],
+  ]) {
+    await page.getByRole("button", { name: "Add lead" }).click();
+    await dialog.getByLabel("Business name").fill(name!);
+    await dialog.getByLabel("Website").fill(website!);
+    await dialog.getByRole("button", { name: "Add lead" }).click();
+    await expect(page.getByRole("link", { name })).toBeVisible();
+  }
+
+  await page.getByRole("link", { name: "No Website" }).click();
+  await expect(page.getByText("This lead has no website of its own")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Research website" })).toHaveCount(0);
+
+  await page.goto("/leads");
+  await page.getByRole("link", { name: "Flawed Pty Ltd" }).click();
+  await page.getByRole("button", { name: "Research website" }).click();
+  await expect(page.getByRole("heading", { name: /^Problems found/ })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: /links to pages that do not exist/ })).toBeVisible();
+  await expect(page.getByText("“Old offer” goes to http://flawed.test/gone")).toBeVisible();
+  await expect(page.getByText(/Relevance \d+\/100/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Not tested/ })).toBeVisible();
+  const picture = page.getByRole("img", { name: "flawed.test on a phone" });
+  await picture.scrollIntoViewIfNeeded();
+  await expect.poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(390);
+  await expect(page.getByRole("button", { name: "Research again" })).toBeEnabled();
+
+  await page.goto("/leads");
+  await page.getByLabel("Select Blocked Pty Ltd").check();
+  await page.getByRole("button", { name: "Research websites" }).click();
+  await expect(page.getByText("0 researched, 1 could not be read")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("link", { name: "All leads" }).click();
+  await page.getByRole("link", { name: "Blocked Pty Ltd" }).click();
+  await expect(page.getByText("The website turned our visit away (code 403).")).toBeVisible();
+  await expect(page.getByText(/Problems found/)).toHaveCount(0);
 });
 
 test("private pages ask for sign-in and return to the same page", async ({ page }) => {

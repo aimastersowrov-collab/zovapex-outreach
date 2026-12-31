@@ -18,17 +18,22 @@
 | Oversized requests | Body limit enforced while reading; row, size and job limits on imports | Implemented |
 | Hostile import files | Parsed as text only; website links limited to http and https; shown escaped | Implemented |
 | Provenance tampering | Runtime role cannot update or delete `lead_sources` | Implemented |
-| SSRF | See below | Sprint 03 |
+| SSRF | See Website visitor | Implemented |
 | Prompt injection | Tool-less steps, evidence gate, human approval | Sprints 03–06 |
 | Webhook spoofing and replay | Signature check on raw body, timestamp window, unique event id | Sprint 07 |
 
-## Research fetcher design (Sprint 03)
+## Website visitor
 
-- `http` and `https` on ports 80 and 443 only; no credentials in URLs.
-- Resolve DNS, reject any non-global address (private, loopback, link-local, metadata, CGNAT, IPv4-mapped IPv6), then connect to that same resolved IP so rebinding cannot switch it.
-- Re-validate at every redirect, at most 5. Limits on size, time and pages.
-- Browser runs in a separate container with no database credentials and no route to internal networks; every subrequest passes the same filter.
-- Identifies itself honestly, honours robots.txt, and does not evade blocks, logins or CAPTCHAs.
+A separate service without database access, credentials or tenant data (`zovapex/visitor`).
+
+- `http` and `https` on ports 80 and 443 only; no credentials in addresses.
+- Everything Chromium asks for goes through a local filter that resolves the name, refuses any non-public address (private, loopback, link-local, metadata, CGNAT, and IPv4 inside IPv6), and connects to exactly the address it checked, so rebinding cannot switch it. Redirects and subrequests pass the same filter.
+- Limits on size, time, pages and redirects.
+- Chromium's own sandbox is on, and production refuses to start without it. The container is read-only, without capabilities, and on a network without the database.
+- Identifies itself honestly, obeys `robots.txt`, and does not evade blocks, logins or CAPTCHAs.
+- Answers are validated again by the worker. Page text is stored and shown as text only; links are limited to http and https.
+
+The visitor has no sign-in of its own, so it must never be reachable from outside. In production also block its access to internal addresses at the network level, as a second barrier.
 
 ## Secrets
 

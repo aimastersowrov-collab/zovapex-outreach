@@ -137,7 +137,7 @@ export type JobStatus = "queued" | "running" | "paused" | "succeeded" | "failed"
 
 export interface Job {
   id: string;
-  kind: "lead_import" | "lead_discovery";
+  kind: "lead_import" | "lead_discovery" | "website_research";
   status: JobStatus;
   title: string;
   done: number;
@@ -147,6 +147,8 @@ export interface Job {
     duplicate?: number;
     removed_before?: number;
     skipped?: number;
+    complete?: number;
+    unreadable?: number;
     problem_count?: number;
     problems?: { row: number; message: string }[];
   };
@@ -183,6 +185,66 @@ export interface DiscoveryPreview {
     confidence_reasons: string[];
     existing_lead_id: string | null;
   }[];
+}
+
+export interface ResearchStarted {
+  job: Job;
+  skipped: number;
+}
+
+export interface ResearchSummary {
+  id: string;
+  status: "collecting" | "paused" | "complete" | "unreadable" | "stopped";
+  created_at: string;
+  finished_at: string | null;
+  problem_count: number;
+}
+
+export interface ResearchPage {
+  id: string;
+  kind: string;
+  url: string;
+  problem_message: string | null;
+  visited_at: string;
+  has_phone_image: boolean;
+  has_desktop_image: boolean;
+}
+
+export interface ResearchFinding {
+  code: string;
+  category: "speed" | "mobile" | "links" | "seo" | "usability" | "security" | "enquiries";
+  outcome: "problem" | "passed" | "not_tested";
+  title: string;
+  explanation: string;
+  importance: 1 | 2 | 3;
+  confidence: number | null;
+  confidence_reason: string | null;
+  evidence: { url: string; observed: string }[];
+}
+
+export interface ResearchReport extends ResearchSummary {
+  lead_id: string;
+  requested_url: string;
+  final_url: string;
+  problem_code: string | null;
+  problem_message: string | null;
+  site: {
+    title: string | null;
+    description: string | null;
+    heading: string | null;
+    language: string | null;
+    social: Record<string, string>;
+    redirects: string[];
+  };
+  pages: ResearchPage[];
+  findings: ResearchFinding[];
+  suggestions: {
+    service_id: string;
+    service_name: string;
+    relevance: number;
+    reasons: { finding_code: string; text: string }[];
+  }[];
+  has_services: boolean;
 }
 
 export class ApiError extends Error {

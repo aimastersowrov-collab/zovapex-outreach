@@ -1,6 +1,6 @@
 # AI agent design
 
-Planned for Sprints 03–08. Nothing in Sprint 01 calls a model.
+Planned for Sprints 04–08. Nothing calls a model yet. The measured signals and evidence exist since Sprint 03 as `research_pages` and `research_findings`.
 
 ## Principle
 

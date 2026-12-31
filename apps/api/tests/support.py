@@ -18,7 +18,8 @@ ADMIN_URL = os.environ.get(
     "TEST_ADMIN_DATABASE_URL", "postgresql://postgres@localhost:5432/postgres"
 )
 SERVER = ADMIN_URL.rsplit("@", 1)[1].split("/")[0]
-DISPOSABLE = {"zovapex_test", "zovapex_e2e"}
+# Test processes that run at the same time each need their own: TEST_SHARD=2 pytest tests/test_x.py
+DISPOSABLE = {"zovapex_test", "zovapex_test2", "zovapex_test3", "zovapex_e2e"}
 
 
 def recreate_database(name: str) -> None:
@@ -40,13 +41,13 @@ def place(identifier: str, name: str, **values: object) -> dict[str, object]:
         "fsq_place_id": identifier,
         "name": name,
         "address": "1 Main St",
-        "locality": "Austin",
-        "region": "TX",
-        "postcode": "78701",
-        "country": "US",
+        "locality": "Sydney",
+        "region": "NSW",
+        "postcode": "2000",
+        "country": "AU",
         "date_refreshed": date.today().isoformat(),
         "date_closed": None,
-        "tel": "(512) 555-0100",
+        "tel": "(02) 5550 0100",
         "website": f"http://www.{identifier}.example",
         "email": "owner@private.example",
         "fsq_category_labels": ["Health and Medicine > Dentist"],
@@ -60,7 +61,7 @@ PLACES = [
     place("p3", "Social Dental", website="https://facebook.com/social"),
     place("p4", "Closed Dental", date_closed="2024-01-01"),
     place("p5", "Disputed Dental", unresolved_flags=["doesnt_exist"]),
-    place("p6", "Dallas Dental", locality="Dallas"),
+    place("p6", "Melbourne Dental", locality="Melbourne", region="VIC"),
     place("p7", "Corner Cafe", fsq_category_labels=["Dining and Drinking > Cafe"]),
     place("p8", "London Dental", country="GB"),
     place("p9", "Third Dental", website=None),
@@ -69,7 +70,7 @@ PLACES = [
 
 def load_places(places: list[dict[str, object]], path: Path) -> Path:
     pq.write_table(pa.Table.from_pylist(places), path)
-    directory.main(["--country", "us", "--release", "2026-12-01", str(path)])
+    directory.main(["--country", "au", "--release", "2026-12-01", str(path)])
     return path
 
 

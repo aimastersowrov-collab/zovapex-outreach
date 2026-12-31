@@ -16,7 +16,9 @@ import pytest
 
 from tests.support import ADMIN_URL, SERVER, recreate_database
 
-DB_NAME = "zovapex_test"
+SHARD = os.environ.get("TEST_SHARD", "")
+DB_NAME = f"zovapex_test{SHARD}"
+REDIS_DATABASE = {"": 15, "2": 13, "3": 12}[SHARD]
 
 os.environ.update(
     ZOVAPEX_ENVIRONMENT="test",
@@ -24,10 +26,11 @@ os.environ.update(
     ZOVAPEX_MIGRATION_DATABASE_URL=(
         f"postgresql+psycopg://zovapex_owner:zovapex_owner@{SERVER}/{DB_NAME}"
     ),
-    ZOVAPEX_REDIS_URL=os.environ.get("TEST_REDIS_URL", "redis://localhost:6379/15"),
+    ZOVAPEX_REDIS_URL=os.environ.get("TEST_REDIS_URL", f"redis://localhost:6379/{REDIS_DATABASE}"),
     ZOVAPEX_WEB_ORIGIN="http://localhost:3000",
     ZOVAPEX_COOKIE_SECURE="false",
     ZOVAPEX_MAIL_BACKEND="console",
+    ZOVAPEX_VISITOR_URL="",
     ZOVAPEX_LOG_LEVEL="WARNING",
     # Throwaway keys for tests only.
     ZOVAPEX_CREDENTIAL_KEYS=",".join(
@@ -88,7 +91,7 @@ def outbox(monkeypatch: pytest.MonkeyPatch) -> list[Mail]:
     return sent
 
 
-class Queue(deque[tuple[str, str]]):
+class Queue(deque[tuple[str, str, str]]):
     """Jobs waiting for a worker. Tests decide when, and how often, they are delivered."""
 
     def work(self) -> None:
@@ -100,7 +103,7 @@ class Queue(deque[tuple[str, str]]):
 def queue(monkeypatch: pytest.MonkeyPatch) -> Queue:
     waiting = Queue()
 
-    def deliver(args: tuple[str, str], countdown: int = 0) -> None:
+    def deliver(args: tuple[str, str, str], countdown: int = 0, queue: str = "") -> None:
         waiting.append(args)
 
     monkeypatch.setattr(jobs.run_job, "apply_async", deliver)

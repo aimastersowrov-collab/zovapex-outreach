@@ -122,6 +122,48 @@ def test_lost_jobs_are_found_again(sign_up: SignUp, queue: Queue) -> None:
     assert ana.get(f"/v1/jobs/{job_id}").json()["status"] == "succeeded"
 
 
+def test_a_job_has_one_worker_at_a_time(sign_up: SignUp, queue: Queue, small_steps: None) -> None:
+    ana = sign_up("ana")
+    ids = organization_id(ana), service.UUID(start_import(ana, 5))
+    assert service.begin(*ids)
+    assert not service.begin(*ids), "a second worker must not join"
+    assert service.advance(*ids, jobs.HANDLERS)
+
+    # The first worker dies. Nothing happens until its job counts as lost, and then only once.
+    jobs.resume_stale_jobs()
+    assert len(queue) == 1, "only the original message"
+    with session_scope() as db:
+        set_context(db, organization_id=ids[0])
+        old = datetime.now(UTC) - timedelta(minutes=10)
+        db.execute(update(AutomationJob).values(updated_at=old))
+        db.commit()
+    jobs.resume_stale_jobs()
+    jobs.resume_stale_jobs()
+    assert len(queue) == 2, "a waiting job is not collected again every minute"
+    queue.work()
+    assert lead_count(ana) == 5
+
+
+def test_trying_again_counts_towards_the_limit(
+    sign_up: SignUp, queue: Queue, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ana = sign_up("ana")
+    failed = start_import(ana, 1)
+
+    def fails(*_: object) -> bool:
+        raise service.JobError("No.")
+
+    with monkeypatch.context() as patch:
+        patch.setitem(jobs.HANDLERS, "lead_import", fails)
+        queue.work()
+    assert ana.get(f"/v1/jobs/{failed}").json()["finished_at"]
+    others = [start_import(ana, 1) for _ in range(service.MAX_UNFINISHED)]
+    assert error_code(ana.post(f"/v1/jobs/{failed}/resume")) == "too_many_jobs"
+    ana.post(f"/v1/jobs/{others[0]}/cancel")
+    resumed = ana.post(f"/v1/jobs/{failed}/resume").json()
+    assert (resumed["status"], resumed["finished_at"]) == ("queued", None)
+
+
 def test_queue_outage_does_not_lose_the_job(
     sign_up: SignUp, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -150,9 +192,9 @@ def loaded(tmp_path: Path) -> Path:
 
 SEARCH = {
     "provider": "foursquare_os",
-    "country_code": "US",
+    "country_code": "AU",
     "keyword": "dentist",
-    "locality": "austin",
+    "locality": "sydney",
 }
 
 
@@ -167,7 +209,7 @@ def test_discovery(sign_up: SignUp, queue: Queue, loaded: Path) -> None:
     ana = sign_up("ana")
     [provider] = ana.get("/v1/discovery/providers").json()
     assert provider["coverage"] == [
-        {"country_code": "US", "as_of": "2026-12-01", "business_count": 6}
+        {"country_code": "AU", "as_of": "2026-12-01", "business_count": 6}
     ]
     ana.post("/v1/leads", json={"name": "Mine", "website_url": "p1.example"})
     preview = ana.post("/v1/discovery/preview", json=SEARCH).json()
@@ -206,6 +248,22 @@ def test_discovery_stops_at_the_requested_number(
         assert lead_count(ana) == expected
 
 
+def test_countries_are_separate_and_none_is_built_in(
+    sign_up: SignUp, loaded: Path, tmp_path: Path
+) -> None:
+    american = tmp_path / "us.parquet"
+    pq.write_table(pa.Table.from_pylist([place("u1", "Sydney Dental", country="US")]), american)
+    directory.main(["--country", "US", "--release", "2026-12-01", str(american)])
+    ana = sign_up("ana")
+    [provider] = ana.get("/v1/discovery/providers").json()
+    assert [c["country_code"] for c in provider["coverage"]] == ["AU", "US"]
+    names = {}
+    for country in ("AU", "US"):
+        found = ana.post("/v1/discovery/preview", json=SEARCH | {"country_code": country}).json()
+        names[country] = {m["name"] for m in found["sample"]}
+    assert names == {"AU": {"Bright Dental", "Old Dental"}, "US": {"Sydney Dental"}}
+
+
 def test_search_input_is_checked(sign_up: SignUp, loaded: Path) -> None:
     ana = sign_up("ana")
     nowhere = {k: v for k, v in SEARCH.items() if k != "locality"}
@@ -224,12 +282,12 @@ def test_loading_replaces_a_country_or_changes_nothing(loaded: Path, tmp_path: P
     wrong = tmp_path / "wrong.parquet"
     pq.write_table(pa.table({"name": ["x"]}), wrong)
     with pytest.raises(SystemExit, match="missing the columns"):
-        directory.main(["--country", "US", "--release", "2026-12-01", str(wrong)])
+        directory.main(["--country", "AU", "--release", "2026-12-01", str(wrong)])
     pq.write_table(pa.Table.from_pylist([place("new", "New")]), wrong)
     url = get_settings().migration_database_url.replace("+psycopg", "")
     with psycopg.connect(url) as db:
         assert db.execute("SELECT count(*) FROM places").fetchone() == (6,)
-    directory.main(["--country", "US", "--release", "2026-12-20", str(wrong)])
+    directory.main(["--country", "AU", "--release", "2026-12-20", str(wrong)])
     with psycopg.connect(url) as db:
         assert db.execute("SELECT id FROM places").fetchall() == [("new",)]
 

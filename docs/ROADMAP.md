@@ -6,7 +6,7 @@ Each sprint ends with passing tests, updated docs, and approval before the next 
 |---|---|---|---|
 | **01 Foundation** (done) | Monorepo, Docker, CI, auth, tenancy with RLS, roles, team, audit log, design system | M | – |
 | **02 Leads** (done) | Service catalogue, lead records, CSV import, de-duplication, discovery adapters, job framework, encrypted credentials | L | Foursquare Places Portal account, to load a country |
-| 03 Research | Isolated fetcher with SSRF defence, crawler, measured signals, evidence store | L | Object storage bucket |
+| **03 Research** (built; real websites: see [RESEARCH_TESTING.md](RESEARCH_TESTING.md)) | Isolated visitor with SSRF defence, page selection, 24 fixed checks, evidence, rule-based service matching | L | Page about your robot; optional storage bucket |
 | 04 Intelligence | Claude integration, problem ranking, service matching, evidence gate, evaluation set, cost tracking | L | Anthropic API key; 30 sample sites to label |
 | 05 Contacts and compliance | Contact capture, verification adapter, consent records, suppression, country policy engine | L | Verification key; legal review of policies |
 | 06 Writing | Writer, deterministic checks, QA reviewer, editor with versions | M | Your best past emails as tone examples |
@@ -28,3 +28,16 @@ Each sprint ends with passing tests, updated docs, and approval before the next 
 - Email columns are not imported until contacts and consent records exist (Sprint 05).
 - Credential storage is built and tested but unused until the first integration needs a customer's key.
 - Leads cannot be merged by hand, exported, or permanently erased yet. Retention periods in DATABASE.md are not enforced for leads.
+
+## Open after Sprint 03
+
+- Accuracy on small local business websites has not been reviewed by a person (step 3 in RESEARCH_TESTING.md).
+- Judgements about content quality, design and positioning, and the outreach angle, need the AI steps of Sprint 04.
+- Checks that depend on wording work in English, German, French, Spanish, Italian and Dutch. Elsewhere they say "not tested".
+- Speed is measured from our server under simulated phone conditions, not from the visitors' country.
+- Reports and screenshots are not deleted after a period yet.
+
+## Before Sprint 07
+
+- Follow-ups (07) must not ship before reply reading (08), or they cannot stop on a reply. The order is to be decided.
+- `integration_credentials` allows one credential per provider; several mailboxes need another key.

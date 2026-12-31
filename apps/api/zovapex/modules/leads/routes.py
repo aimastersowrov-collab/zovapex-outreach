@@ -283,7 +283,7 @@ def start_import(data: ImportIn, tenant: Writer) -> JobOut:
         total=len(table.rows),
     )
     tenant.db.commit()
-    dispatch(tenant.organization_id, job.id)
+    dispatch(tenant.organization_id, job.id, job.kind)
     return JobOut.model_validate(job)
 
 

@@ -1,0 +1,46 @@
+# Researches real websites with the production visitor image. Started by hand: the internet and
+# other people's websites must not decide whether a change passes. The output is public.
+name: Live research
+on:
+  workflow_dispatch:
+    inputs:
+      urls:
+        description: Website addresses, separated by spaces
+        required: true
+        default: https://example.com
+
+permissions: { contents: read }
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+      redis:
+        image: redis:8
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: docker build -q -f infra/visitor.Dockerfile -t zovapex-visitor .
+      - run: >
+          docker run -d --name visitor -p 8200:8200 --read-only --tmpfs /tmp --tmpfs /home/visitor:uid=10002
+          --security-opt seccomp=infra/chromium-seccomp.json --cap-drop ALL --memory 2g
+          -e ZOVAPEX_ENVIRONMENT=production -e ZOVAPEX_VISITOR_CONTACT_URL="https://github.com/$GITHUB_REPOSITORY/blob/main/docs/ROBOT.md"
+          zovapex-visitor
+      - run: uv sync --frozen
+        working-directory: apps/api
+      - run: timeout 60 sh -c 'until curl -sf localhost:8200/health; do sleep 1; done'
+      - run: uv run python -m tests.live $URLS
+        working-directory: apps/api
+        env:
+          URLS: ${{ inputs.urls }}
+          ZOVAPEX_VISITOR_URL: http://localhost:8200
+      - run: docker logs visitor
+        if: failure()
